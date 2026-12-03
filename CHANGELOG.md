@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-03
+
+### Changed
+- CI uses `actions/checkout@v7` and `actions/setup-node@v7` (Node 24 runtime), so the Node 20 deprecation warning is gone.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
@@ -40,5 +45,6 @@ First release.
 - Layout reorganised into `bin/`, `lib/`, `hooks/`, `scripts/`, `templates/`, `memory-seeds/`, `examples/`, `docs/`, `tests/`. Installed workspaces mirror it under `agent-docs/` (`lib/`, `hooks/`, `scripts/`). A workspace set up with a pre-release layout (`agent-docs/lib.sh`, `agent-docs/git-hooks/`) needs one `bin/install.sh --apply` plus a look at the old files; nothing is deleted for you.
 - `workflow.env.example` defaults to GitHub and `PR`; the GitLab version lives in `examples/workflow.env.gitlab`.
 
+[0.2.1]: https://github.com/dcbert/agent-workflow/releases/tag/v0.2.1
 [0.2.0]: https://github.com/dcbert/agent-workflow/releases/tag/v0.2.0
 [0.1.0]: https://github.com/dcbert/agent-workflow/releases/tag/v0.1.0

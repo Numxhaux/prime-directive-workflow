@@ -250,6 +250,29 @@ check "codex repo-scout told it is inspection-only" grep -q 'Inspection-only rol
 check "grok reviewer keeps its tool list" grep -qx 'tools: Read, Grep, Glob, Bash' "$all/.grok/agents/reviewer.md"
 check "codex TOML parses" bash -c "command -v python3 >/dev/null || exit 0; python3 -c 'import sys,tomllib; [tomllib.load(open(f,\"rb\")) for f in sys.argv[1:]]' '$all'/.codex/agents/*.toml"
 check "CLAUDE.md written with claude in targets" test -f "$all/CLAUDE.md"
+# Agent Skills validator (https://agentskills.io): every rendered skill, for every target.
+# Looks for `agentskills` (pip install skills-ref) on PATH, in $SKILLS_REF_BIN, or in the /tmp/sr venv.
+# Skipped when it is not installed, unless REQUIRE_SKILLS_VALIDATOR=1 (CI sets it).
+skills_validator="${SKILLS_REF_BIN:-$(command -v agentskills || true)}"
+[[ -x "$skills_validator" ]] || skills_validator=/tmp/sr/bin/agentskills
+if [[ -x "$skills_validator" ]]; then
+  for root in .claude .agents .opencode .grok; do
+    for sk in "${skills[@]}"; do
+      check "agentskills validate $root/skills/$sk" "$skills_validator" validate "$all/$root/skills/$sk"
+    done
+  done
+  mkdir -p "$tmp/badskill/bad"
+  printf -- '---\nname: bad\ndescription: x\ncompatibility: %s\n---\n' "$(printf 'x%.0s' $(seq 1 501))" >"$tmp/badskill/bad/SKILL.md"
+  check_not "the validator does reject a 501-character compatibility" "$skills_validator" validate "$tmp/badskill/bad"
+elif [[ "${REQUIRE_SKILLS_VALIDATOR:-0}" == 1 ]]; then
+  fail=$((fail + 1)); echo "  FAIL  agentskills validator not installed (pip install skills-ref)"
+else
+  echo "  skip  agentskills validator not installed (pip install skills-ref)"
+fi
+check "skill templates carry license, compatibility and metadata" bash -c "for f in '$kit'/templates/skills/*/SKILL.md; do grep -q '^license: MIT' \$f && grep -q '^compatibility: ' \$f && grep -q '^metadata:' \$f || exit 1; done"
+check "codex skill keeps the new fields, quoted" grep -qx 'license: "MIT"' "$all/.agents/skills/ticket/SKILL.md"
+check "codex skill keeps metadata as strings" grep -qx '  version: "1.0"' "$all/.agents/skills/ticket/SKILL.md"
+check "compatibility is at most 500 characters" bash -c "for f in '$kit'/templates/skills/*/SKILL.md; do awk '/^compatibility: /{ if (length(\$0) - 15 > 500) exit 1 }' \$f || exit 1; done"
 check "portable memory seeded" test -f "$all/agent-docs/memory/feedback_no_coauthor_trailer.md"
 check "portable memory index" grep -q 'Destructive commands' "$all/agent-docs/memory/MEMORY.md"
 check "AGENTS.md points at portable memory" grep -q 'agent-docs/memory/MEMORY.md' "$all/AGENTS.md"

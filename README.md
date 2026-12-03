@@ -104,6 +104,8 @@ AGENT_TARGETS="claude,codex,opencode,grok"   # in workflow.env; any subset, defa
 
 ✅ native, ⚠️ degraded with a fallback, ➖ dropped on purpose. "Verified" means `tests/agents-load.sh` runs the CLI's own introspection (`codex debug prompt-input`, `opencode debug skill/agent`, `grok inspect`) and finds every generated file. No model run, no login. Start the agent from the workspace root. Grok and Codex also want the folder trusted. The full matrix, with doc links, is in [docs/agents.md](docs/agents.md).
 
+The skills are [agentskills.io](https://agentskills.io)-valid (`name`, `description`, `license`, `compatibility`, `metadata`; checked with the reference validator `skills-ref` in CI). They call `agent-docs/scripts/…`, so they work once the kit is installed in the workspace. Copied on their own into another project they still load, but the script steps need the kit.
+
 ## How it works
 
 ```mermaid

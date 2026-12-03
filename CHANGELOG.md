@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- The four skills carry the optional Agent Skills fields `license: MIT`, `compatibility` (at most 500 characters, names the tools and the `agent-docs/` dependency) and `metadata` (string values: `author`, `version`). The Codex, opencode and Grok converters keep them, quoted. `tests/e2e.sh` validates every rendered skill for every target with the reference validator (`skills-ref`, skipped when it is not installed; CI installs a pinned version and requires it).
+
 ### Security
 - `workflow.env` is no longer sourced, so the linter bypasses are gone. `wf_lint_env` (a deny-list in front of `source`) is replaced by `wf_parse_env`, a parser that never evaluates the file. It accepts only blank lines, comments, `[export ]KEY=value` and the `REPOS=( ... )` array. The three bypasses from the review now die at the parser, with no code run: the `A=x cmd` prefix assignment, `P='$(...)'` followed by `B="${P@P}"`, and `P='a[$(...)]'` followed by `B="${x[P]}"`. Single quotes are literal (`'\''` is supported); in double quotes only `$NAME` and `${NAME}` expand, from the environment or from an earlier key, and any other `$`, a backtick or an unquoted metacharacter is refused. Values are assigned with `printf -v` and `REPOS` is built as a real array.
 - **Behaviour change:** only known keys are accepted (`AGENT_TARGETS`, `WORKSPACE_NAME`, `WORKSPACE_ROOT`, `DEFAULT_BRANCH`, `TICKET_KEY`, `COMMIT_TYPES`, `TRACKER_NAME`, `TRACKER_HOWTO`, `FORGE`, `FORGE_HOST`, `CHANGE_REQUEST`, `VERIFY_SURFACE`, `REVIEW_FOCUS`, `CONTRACT_IDENTIFIERS`, `CACHE_DIR`, `REPOS`). A file that sets `PATH`, `IFS`, `BASH_ENV`, `PS4`, `SHELLOPTS`, `LD_PRELOAD` or any other name is refused with "refusing to load". Add the key to `WF_ENV_SCALARS` in `lib/lib.sh` if you really need a new one.

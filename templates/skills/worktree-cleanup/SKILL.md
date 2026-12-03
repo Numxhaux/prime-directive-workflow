@@ -1,6 +1,11 @@
 ---
 name: worktree-cleanup
 description: Audit and prune git worktrees in the {{WORKSPACE_NAME}} workspace safely. Use for "clean up worktrees", "what's using my disk", "which worktrees can go", or before asking to create a new worktree.
+license: MIT
+compatibility: Needs git and bash. Expects the prime-directive-workflow kit to be installed in the workspace (agent-docs/scripts/worktree-audit.sh).
+metadata:
+  author: dcbert
+  version: "1.0"
 ---
 
 # Worktree cleanup

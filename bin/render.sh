@@ -86,13 +86,37 @@ q() { jq -Rn --arg s "$1" '$s'; }
 
 copy() { mkdir -p "$(dirname "$2")"; cp "$1" "$2"; }
 
-# skill_portable <src SKILL.md> <dst>: frontmatter reduced to quoted name + description,
-# the two fields the Agent Skills format requires and every target reads.
+# fm_metadata <file>: the `key: value` lines indented under `metadata:` in the frontmatter, one per
+# line as `key<TAB>value` (quotes stripped). The Agent Skills format allows string values only.
+fm_metadata() {
+  awk '
+    NR == 1 && $0 != "---" { exit }
+    NR > 1 && $0 == "---" { exit }
+    $0 == "metadata:" { m = 1; next }
+    m && /^  [A-Za-z0-9_.-]+: / { sub(/^  /, ""); i = index($0, ": "); print substr($0, 1, i - 1) "\t" substr($0, i + 2); next }
+    m { m = 0 }
+  ' "$1" | sed -E 's/\t"(.*)"$/\t\1/'
+}
+
+# skill_portable <src SKILL.md> <dst>: frontmatter rewritten with quoted values: name and description
+# (required, read by every target), plus license, compatibility and metadata when the template has them.
 skill_portable() {
-  local name desc
+  local name desc lic compat k v meta
   name="$(fm_get "$1" name)"; desc="$(fm_get "$1" description)"
+  lic="$(fm_get "$1" license)"; compat="$(fm_get "$1" compatibility)"
+  meta="$(fm_metadata "$1")"
   mkdir -p "$(dirname "$2")"
-  { printf -- '---\nname: %s\ndescription: %s\n---\n' "$(q "$name")" "$(q "$desc")"; body "$1"; } >"$2"
+  {
+    printf -- '---\nname: %s\ndescription: %s\n' "$(q "$name")" "$(q "$desc")"
+    if [[ -n "$lic" ]]; then printf 'license: %s\n' "$(q "$lic")"; fi
+    if [[ -n "$compat" ]]; then printf 'compatibility: %s\n' "$(q "$compat")"; fi
+    if [[ -n "$meta" ]]; then
+      printf 'metadata:\n'
+      while IFS=$'\t' read -r k v; do printf '  %s: %s\n' "$k" "$(q "$v")"; done <<<"$meta"
+    fi
+    printf -- '---\n'
+    body "$1"
+  } >"$2"
 }
 
 # copy_skill_dir <src dir> <dst dir>: SKILL.md converted, other files copied as they are.

@@ -1,6 +1,11 @@
 ---
 name: ticket
 description: Standard flow for working a {{TICKET_KEY}} ticket in the {{WORKSPACE_NAME}} workspace, from tracker pull to {{CHANGE_REQUEST}} and report. Use whenever a chat starts with a ticket code ({{TICKET_KEY}}-n) or asks to fix, build or investigate something that belongs to a ticket.
+license: MIT
+compatibility: Needs git and bash. Expects the prime-directive-workflow kit to be installed in the workspace (agent-docs/scripts/worktree-audit.sh); gh or glab for agent-docs/scripts/mr-status.sh.
+metadata:
+  author: dcbert
+  version: "1.0"
 ---
 
 # Ticket playbook

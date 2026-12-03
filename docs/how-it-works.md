@@ -28,11 +28,12 @@ In your workspace (`WORKSPACE_ROOT`):
 ```
 AGENTS.md                                        all targets
 agent-docs/       workflow.env  lib/lib.sh  hooks/  scripts/   all targets
-agent-docs/memory/                               codex, opencode, grok
+agent-docs/memory/                               codex, opencode, grok, hermes
 CLAUDE.md (@AGENTS.md)  .claude/agents/  .claude/skills/       claude
 .codex/agents/*.toml    .agents/skills/                        codex
 .opencode/agents/       .opencode/skills/                      opencode
 .grok/agents/           .grok/skills/                          grok
+.hermes/skills/  (skills and the three roles as skills)       hermes
 ```
 
 In each repo listed in `REPOS`: a symlink `commit-msg` in the hooks directory git uses (`core.hooksPath` is respected) and `branch.autoSetupMerge=false`.
@@ -61,4 +62,4 @@ If a repo already has a `commit-msg` hook, `install-hooks.sh` renames it to `com
 
 ## Requirements
 
-bash >= 4, git, jq. Optional: `gh` (GitHub) or `glab` (GitLab) for `mr-status.sh`. `tests/agents-load.sh` additionally needs `grok`, `codex` and `opencode` to check what each CLI discovers. The scripts use `readlink -f`, which needs GNU coreutils or macOS >= 12.3. CI runs on Ubuntu; macOS is not tested. On Windows, use WSL.
+bash >= 4, git, jq. Optional: `gh` (GitHub) or `glab` (GitLab) for `mr-status.sh`. `tests/agents-load.sh` additionally needs `grok`, `codex`, `opencode` and `hermes` to check what each CLI discovers. The scripts use `readlink -f`, which needs GNU coreutils or macOS >= 12.3. CI runs on Ubuntu; macOS is not tested. On Windows, use WSL.

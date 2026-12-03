@@ -1,8 +1,10 @@
 # BOOTSTRAP — instructions for the agent
 
+> **This file is written for the coding agent, not for you.** Humans: read the [README](../README.md). To use it, tell your agent: "Read `<path to this repo>/docs/BOOTSTRAP.md` and set up this workspace."
+
 You were asked to set up this workflow kit in a workspace. Follow the steps in order. Copy them into your todo list first. A skipped step stays in the list as `skip: <reason>`.
 
-`KIT` = the folder that holds this file. `WS` = the workspace root (the folder that holds the repos; usually the current directory).
+`KIT` = the root of this repo (the folder above `docs/`). `WS` = the workspace root (the folder that holds the repos; usually the current directory).
 
 ## 1. Look before asking
 
@@ -11,7 +13,7 @@ Run these in one batch:
 - `ls -la WS` and, for every child folder, `git -C <dir> rev-parse --show-toplevel` to find the repos.
 - For each repo: `git -C <repo> remote -v`, `git -C <repo> symbolic-ref refs/remotes/origin/HEAD`, `git -C <repo> branch -r | head -20`, and the last 30 subjects of `git log --format=%s`.
 - Existing agent files: `WS/AGENTS.md`, `WS/CLAUDE.md`, `WS/.claude/`, each repo's `AGENTS.md` / `CLAUDE.md`.
-- The tools on PATH: `git`, `jq`, `glab`, `gh`.
+- The tools on PATH: `git`, `jq`, `glab`, `gh`, and `bash --version` (the kit needs bash 4 or newer; on macOS that means `brew install bash`).
 
 From this, derive as much of `workflow.env` as you can:
 
@@ -34,7 +36,7 @@ Use one question round (at most four questions). Typical gaps:
 
 ## 3. Write the config
 
-`cp KIT/workflow.env.example KIT/workflow.env` and fill it in. Keep the comments. Never put a token or password in it; the scripts use the CLI's own login.
+`cp KIT/workflow.env.example KIT/workflow.env` and fill it in (for GitLab start from `KIT/examples/workflow.env.gitlab`). Keep the comments. `workflow.env` is sourced as bash, so write only plain `KEY="value"` lines. Never put a token or password in it; the scripts use the CLI's own login.
 
 ## 4. Install
 
@@ -60,10 +62,10 @@ If `.new` files were written, merge them: keep everything the user wrote in the 
 
 ## 6. Check
 
-Run `KIT/bin/doctor.sh`. It must end with `OK`. Then test the hook in one repo without committing:
+Run `KIT/bin/doctor.sh`. It must end with `OK`. (To undo the whole install later: `KIT/bin/uninstall.sh`.) Then test the hook in one repo without committing:
 
 ```bash
-printf 'bad subject.\n' > ~/.cache/msg && <repo>/.git/hooks/commit-msg ~/.cache/msg   # must fail
+printf 'bad subject.\n' > ~/.cache/msg && (cd <repo> && "$(git rev-parse --git-path hooks)/commit-msg" ~/.cache/msg)   # must fail
 ```
 
 ## 7. Report

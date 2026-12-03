@@ -176,7 +176,7 @@ wf_load() {
 }
 
 # Agents the kit can generate files for. See docs/agents.md.
-WF_ALL_TARGETS="claude,codex,opencode,grok"
+WF_ALL_TARGETS="claude,codex,opencode,grok,hermes"
 
 wf_validate_targets() {
   local t bad=0

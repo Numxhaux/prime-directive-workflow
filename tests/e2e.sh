@@ -433,6 +433,29 @@ check_not "kit markers removed from repo config" bash -c "git -C '$tmp/ws-asm/we
 check "uninstall lists leftover .new files" contains "Leftover .new files" "$out"
 check "leftover list names AGENTS.md.new" contains "$tmp/ws-asm/AGENTS.md.new" "$out"
 
+echo "worktree-audit: verdicts"
+new_ws "$tmp/ws-wt" "claude"
+git init -q -b main "$tmp/wt-origin"; git -C "$tmp/wt-origin" commit -q --allow-empty -m init
+rm -rf "$tmp/ws-wt/backend"; git clone -q "$tmp/wt-origin" "$tmp/ws-wt/backend"
+git -C "$tmp/ws-wt/backend" worktree add -q -b feat/merged ../wt-merged
+git -C "$tmp/ws-wt/backend" worktree add -q -b feat/unpushed ../wt-unpushed
+git -C "$tmp/ws-wt/wt-unpushed" commit -q --allow-empty -m "unpushed work"
+git -C "$tmp/ws-wt/backend" worktree add -q --detach ../wt-detached
+git -C "$tmp/ws-wt/wt-detached" commit -q --allow-empty -m "detached unpushed"
+out="$("$kit/scripts/worktree-audit.sh" 2>&1)"
+check "merged worktree is SAFE when the base exists" bash -c "grep -q '^SAFE .*wt-merged' <<<'$out'"
+check "worktree with an unpushed commit is KEEP" bash -c "grep -q '^KEEP .*wt-unpushed' <<<'$out'"
+check "detached worktree with an unpushed commit is KEEP" bash -c "grep -q '^KEEP .*wt-detached' <<<'$out'"
+git -C "$tmp/ws-wt/backend" update-ref -d refs/remotes/origin/main
+out="$("$kit/scripts/worktree-audit.sh" 2>&1)"
+check_not "nothing is SAFE when origin/main is missing" bash -c "grep -q '^SAFE' <<<'$out'"
+check "every non-main worktree is UNKNOWN without the base" test "$(grep -c '^UNKNOWN .*wt-' <<<"$out")" -eq 3
+check "the missing base is named, with advice" contains "UNKNOWN: backend has no origin/main (fetch, or check DEFAULT_BRANCH" "$out"
+check "main checkout is still MAIN" bash -c "grep -q '^MAIN .*backend' <<<'$out'"
+git -C "$tmp/ws-wt/backend" fetch -q origin
+out="$("$kit/scripts/worktree-audit.sh" 2>&1)"
+check "after a fetch the verdicts come back" bash -c "grep -q '^SAFE .*wt-merged' <<<'$out' && grep -q '^KEEP .*wt-detached' <<<'$out'"
+
 echo
 echo "passed: $pass, failed: $fail"
 (( fail == 0 ))

@@ -68,7 +68,7 @@ github_one() {
     | jq -r '"checks: \(length)", (.[] | select(.state=="FAILURE" or .state=="ERROR") | "  FAILED \(.name)  \(.link)")' \
     || echo "checks: none"
   # shellcheck disable=SC2016  # the $-variables belong to the GraphQL query, not to bash
-  gh api graphql -F owner="${proj%%/*}" -F name="${proj#*/}" -F n="$n" -f query='
+  gh api graphql -f owner="${proj%%/*}" -f name="${proj#*/}" -F n="$n" -f query='
     query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){
       reviewThreads(first:100){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}}}}' \
     | jq -r '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved|not)] as $open

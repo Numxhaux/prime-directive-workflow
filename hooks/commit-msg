@@ -19,7 +19,16 @@ source "$here/../lib/lib.sh"
 wf_load "$here/.."
 
 msg_file="$1"
-subject=$(grep -v '^#' "$msg_file" | head -n1 || true)
+# The subject is the first line that is neither blank nor a comment. The comment prefix is git's own
+# (core.commentString, or core.commentChar; "auto" means git picks one, and "#" is the usual result).
+comment="$(git config core.commentString 2>/dev/null || git config core.commentChar 2>/dev/null || true)"
+[[ -n "$comment" && "$comment" != auto ]] || comment="#"
+subject=""
+while IFS= read -r line || [[ -n "$line" ]]; do
+  [[ "$line" == "$comment"* ]] && continue
+  [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+  subject="$line"; break
+done <"$msg_file"
 subject="${subject%$'\r'}"                                  # CRLF message
 subject="${subject%"${subject##*[![:space:]]}"}"            # trailing whitespace
 branch=$(git symbolic-ref --short -q HEAD || true)

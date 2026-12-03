@@ -118,6 +118,21 @@ check_not "rejects type that differs from branch prefix" hook_try backend fix/GH
 check_not "rejects missing scope on ticket branch" hook_try backend feature/GH-12 'feat: add thing'
 check_not "rejects Co-Authored-By trailer" hook_try backend feature/GH-12 $'feat(GH-12): add thing\n\nCo-Authored-By: x <x@y.z>'
 check "accepts scope-less subject on plain branch" hook_try backend main 'docs: update readme'
+check "accepts unicode lowercase subject" hook_try backend feature/GH-12 'feat(GH-12): éclair'
+check "accepts CRLF line ending on a valid subject" hook_try backend feature/GH-12 $'feat(GH-12): add thing\r'
+check_not "CRLF cannot bypass the trailing-period rule" hook_try backend feature/GH-12 $'feat(GH-12): add thing.\r'
+check_not "trailing space cannot bypass the trailing-period rule" hook_try backend feature/GH-12 'feat(GH-12): add thing. '
+if locale -a 2>/dev/null | grep -qiE '^(C|en_US)\.utf-?8$'; then
+  check_not "rejects unicode uppercase subject" hook_try backend feature/GH-12 'feat(GH-12): Éclair'
+fi
+check "accepts git's merge subject" hook_try backend feature/GH-12 "Merge branch 'x' into 'y'"
+check "accepts pull request merge subject" hook_try backend feature/GH-12 'Merge pull request #4 from a/b'
+check "accepts git's revert subject" hook_try backend feature/GH-12 'Revert "feat(GH-12): add thing"'
+check "accepts fixup! subject" hook_try backend feature/GH-12 'fixup! feat(GH-12): add thing'
+check "accepts wip: subject (documented escape hatch)" hook_try backend feature/GH-12 'wip: spike'
+check_not "'Merge the things' is not a merge commit" hook_try backend feature/GH-12 'Merge the things'
+check_not "'Revert it' is not a git revert subject" hook_try backend feature/GH-12 'Revert it'
+check_not "Co-Authored-By still rejected on a merge subject" hook_try backend feature/GH-12 $'Merge branch x\n\nCo-Authored-By: x <x@y.z>'
 check_not "chained previous hook can still reject" hook_try hooked main 'docs: fine'
 check "chained previous hook ran" bash -c "printf 'docs: fine\n' >'$tmp/msg'; cd '$ws/hooked' && .git/hooks/commit-msg '$tmp/msg' 2>&1 | grep -q previous-hook-ran"
 check_not "chain is not reached when ours rejects" bash -c "printf 'Bad.\n' >'$tmp/msg'; cd '$ws/hooked' && .git/hooks/commit-msg '$tmp/msg' 2>&1 | grep -q previous-hook-ran"
@@ -220,9 +235,9 @@ for a in "${agents[@]}"; do
   check_not "grok agent $a has no Claude model alias" grep -q '^model:' "$all/.grok/agents/$a.md"
   check_not "opencode agent $a has no Claude model alias" grep -q '^model:' "$all/.opencode/agents/$a.md"
 done
-check "opencode reviewer is read-only" grep -q '^  edit: deny' "$all/.opencode/agents/reviewer.md"
+check "opencode reviewer has edit denied" grep -q '^  edit: deny' "$all/.opencode/agents/reviewer.md"
 check_not "opencode implementer can edit" grep -q 'edit: deny' "$all/.opencode/agents/implementer.md"
-check "codex repo-scout told it is read-only" grep -q 'Read-only role' "$all/.codex/agents/repo-scout.toml"
+check "codex repo-scout told it is inspection-only" grep -q 'Inspection-only role' "$all/.codex/agents/repo-scout.toml"
 check "grok reviewer keeps its tool list" grep -qx 'tools: Read, Grep, Glob, Bash' "$all/.grok/agents/reviewer.md"
 check "codex TOML parses" bash -c "command -v python3 >/dev/null || exit 0; python3 -c 'import sys,tomllib; [tomllib.load(open(f,\"rb\")) for f in sys.argv[1:]]' '$all'/.codex/agents/*.toml"
 check "CLAUDE.md written with claude in targets" test -f "$all/CLAUDE.md"
@@ -282,6 +297,115 @@ new_ws "$op" "opencode,grok"
 out="$("$kit/bin/uninstall.sh" --apply 2>&1)"
 check "untouched non-claude AGENTS.md removed" bash -c "! test -e '$op/AGENTS.md'"
 check "workspace root itself kept" test -d "$op"
+
+# ---------------------------------------------------------------------------------------
+# 0.3.1 hardening
+# ---------------------------------------------------------------------------------------
+echo "Hooks: core.hooksPath from global git config"
+shared="$tmp/shared-hooks"; mkdir -p "$shared"
+gcfg="$tmp/global-gitconfig"
+printf '[core]\n\thooksPath = %s\n' "$shared" >"$gcfg"
+new_ws "$tmp/ws-shared" "claude"
+git init -q -b main "$tmp/unrelated"
+out="$(GIT_CONFIG_GLOBAL="$gcfg" "$kit/bin/install.sh" --apply 2>&1)"; rc=$?
+check "install with a global hooksPath exits 0" test "$rc" -eq 0
+check "install warns and skips the hook" contains "skipped hook: backend: core.hooksPath comes from global git config" "$out"
+check "warning tells what to do" contains "set a repo-local hooksPath" "$out"
+check_not "no symlink lands in the shared hooks dir" bash -c "ls -A '$shared' | grep -q ."
+check "unrelated repo commit is not affected" env GIT_CONFIG_GLOBAL="$gcfg" git -C "$tmp/unrelated" commit -q --allow-empty -m 'Bad subject.'
+check "autoSetupMerge is still set" test "$(git -C "$tmp/ws-shared/backend" config --local branch.autoSetupMerge)" = false
+out="$(GIT_CONFIG_GLOBAL="$gcfg" "$kit/bin/doctor.sh" 2>&1 || true)"
+check "doctor explains the missing hook" contains "core.hooksPath comes from global git config" "$out"
+git -C "$tmp/ws-shared/backend" config core.hooksPath "$tmp/ws-shared/backend/.git/hooks"
+GIT_CONFIG_GLOBAL="$gcfg" "$kit/bin/install.sh" --apply >/dev/null 2>&1
+check "a repo-local hooksPath installs the hook again" test -L "$tmp/ws-shared/backend/.git/hooks/commit-msg"
+check_not "still nothing in the shared dir" bash -c "ls -A '$shared' | grep -q ."
+
+echo "Hooks: moved workspace (dangling link)"
+new_ws "$tmp/ws-move" "claude"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+ln -sfn "/old/place/agent-docs/hooks/commit-msg" "$tmp/ws-move/backend/.git/hooks/commit-msg"
+out="$("$kit/bin/doctor.sh" 2>&1 || true)"
+check "doctor names the dangling hook link" contains "backend hook is a dangling link" "$out"
+check "doctor says to rerun install-hooks" contains "Rerun agent-docs/hooks/install-hooks.sh" "$out"
+out="$("$tmp/ws-move/agent-docs/hooks/install-hooks.sh" 2>&1)"
+check "install-hooks relinks a stale link" contains "relinked stale workspace hook in backend" "$out"
+check "relinked hook resolves" test -x "$tmp/ws-move/backend/.git/hooks/commit-msg"
+check_not "stale link is not kept as a previous hook" test -e "$tmp/ws-move/backend/.git/hooks/commit-msg.before-workflow"
+
+echo "install.sh --user-settings with a bad settings.json"
+new_ws "$tmp/ws-set" "claude"
+rm -rf "$HOME/.claude"; mkdir -p "$HOME/.claude"
+printf '{\n  // my comment\n  "theme": "dark"\n}\n' >"$HOME/.claude/settings.json"
+cp "$HOME/.claude/settings.json" "$tmp/settings.orig"
+out="$("$kit/bin/install.sh" --apply --user-settings 2>&1)"; rc=$?
+check "JSONC settings: install exits non-zero" test "$rc" -ne 0
+check "JSONC settings: clear message" contains "is not a plain JSON object" "$out"
+check_not "JSONC settings: no Done." contains "Done." "$out"
+check "JSONC settings: file untouched" cmp "$HOME/.claude/settings.json" "$tmp/settings.orig"
+check_not "JSONC settings: no stray temp or backup file" bash -c "ls '$HOME/.claude' | grep -qE 'tmp|bak-workflow'"
+check_not "JSONC settings: nothing else was installed" test -e "$tmp/ws-set/AGENTS.md"
+printf '{"theme":"dark",}\n' >"$HOME/.claude/settings.json"
+out="$("$kit/bin/install.sh" --apply --user-settings 2>&1)"; rc=$?
+check "trailing comma: install exits non-zero" test "$rc" -ne 0
+check_not "trailing comma: no Done." contains "Done." "$out"
+check_not "trailing comma: no stray temp file" bash -c "ls '$HOME/.claude' | grep -q tmp"
+printf '[1,2]\n' >"$HOME/.claude/settings.json"
+check_not "settings that is not an object is rejected" "$kit/bin/install.sh" --apply --user-settings
+printf '{"theme":"dark"}\n' >"$HOME/.claude/settings.json"
+check "valid settings still work" "$kit/bin/install.sh" --apply --user-settings
+check_not "no tmp file left after success" bash -c "ls '$HOME/.claude' | grep -q '\.tmp'"
+rm -rf "$HOME/.claude"
+
+echo "workflow.env is linted before it is sourced"
+new_ws "$tmp/ws-env" "claude"
+cp "$kit/workflow.env" "$tmp/env.good"
+env_with() { cp "$tmp/env.good" "$kit/workflow.env"; sed -i '/^TRACKER_NAME=/d' "$kit/workflow.env"; printf '%s\n' "$1" >>"$kit/workflow.env"; }
+pwn="$tmp/pwned"
+env_with "TRACKER_NAME=\"\$(touch $pwn)\""
+check_not "command substitution is rejected" "$kit/bin/render.sh"
+check_not "command substitution did not run" test -e "$pwn"
+env_with "TRACKER_NAME=\"\`touch $pwn\`\""
+check_not "backticks are rejected" "$kit/bin/render.sh"
+env_with "TRACKER_NAME=\"it's \$(touch $pwn) done\""
+check_not "substitution after an apostrophe is rejected" "$kit/bin/render.sh"
+env_with "TRACKER_NAME=ok; touch $pwn"
+check_not "a second command on the line is rejected" "$kit/bin/render.sh"
+env_with "TRACKER_NAME=\"line one
+line two\""
+check_not "a value over two lines is rejected" "$kit/bin/render.sh"
+env_with "touch $pwn"
+check_not "a bare command line is rejected" "$kit/bin/render.sh"
+check "none of them ran" bash -c "! test -e '$pwn'"
+out="$("$kit/bin/install.sh" --apply 2>&1)" || true
+check "install refuses too, with a pointer to SECURITY.md" contains "refusing to source" "$out"
+env_with "TRACKER_NAME='it'\\''s \$(touch $pwn) literal'"
+out="$("$kit/bin/render.sh" 2>&1)"; rc=$?
+check "single-quoted free text is accepted" test "$rc" -eq 0
+check "single-quoted text stays literal" grep -qF "it's \$(touch $pwn) literal" "$kit/build/workspace/AGENTS.md"
+check "single-quoted text did not run" bash -c "! test -e '$pwn'"
+# shellcheck disable=SC2016  # $HOME is meant literally: the lint must accept it inside double quotes
+env_with 'TRACKER_NAME="Tom'"'"'s $HOME board" # trailing comment'
+check "apostrophe and \$VAR inside double quotes are accepted" "$kit/bin/render.sh"
+for f in "$src/workflow.env.example" "$src"/examples/workflow.env.*; do
+  check "shipped $(basename "$f") passes the lint" bash -c "source '$src/lib/lib.sh' && wf_lint_env '$f'"
+done
+
+echo "Uninstall: autoSetupMerge and leftovers"
+new_ws "$tmp/ws-asm" "claude"
+git -C "$tmp/ws-asm/backend" config branch.autoSetupMerge false      # already off before the kit
+git -C "$tmp/ws-asm/web" config branch.autoSetupMerge true           # different value before the kit
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+check "install set web to false" test "$(git -C "$tmp/ws-asm/web" config branch.autoSetupMerge)" = false
+echo "mine" >"$tmp/ws-asm/AGENTS.md"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+out="$("$kit/bin/uninstall.sh" --apply 2>&1)"
+check "pre-existing autoSetupMerge=false is left alone" test "$(git -C "$tmp/ws-asm/backend" config branch.autoSetupMerge)" = false
+check "uninstall says it kept it" contains "keep    backend branch.autoSetupMerge=false" "$out"
+check "a different previous value is restored" test "$(git -C "$tmp/ws-asm/web" config branch.autoSetupMerge)" = true
+check_not "kit markers removed from repo config" bash -c "git -C '$tmp/ws-asm/web' config --local --get-regexp '^workflow\.'"
+check "uninstall lists leftover .new files" contains "Leftover .new files" "$out"
+check "leftover list names AGENTS.md.new" contains "$tmp/ws-asm/AGENTS.md.new" "$out"
 
 echo
 echo "passed: $pass, failed: $fail"

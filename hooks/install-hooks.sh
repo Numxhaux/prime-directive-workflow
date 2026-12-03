@@ -3,6 +3,11 @@
 # so a branch cut from origin/<default> never tracks it. Safe to rerun.
 #
 # Respects core.hooksPath and the shared hooks dir of worktrees (only main checkouts need this).
+# Exception: a core.hooksPath that comes from your global or system git config and points outside
+# the repo is a directory shared by every repo on the machine. The hook is NOT linked there (it
+# would run for unrelated repos). Set a repo-local hooksPath, or call the workspace hook from yours.
+# A stale link to the workspace hook (the workspace was moved) is replaced; rerun this script
+# after moving a workspace.
 # A hook that is already there is kept as commit-msg.before-workflow and runs after ours, so
 # nothing is lost. A hook that is tracked by git (husky and friends) is left alone with a warning:
 # call the workspace hook from yours instead.
@@ -30,11 +35,22 @@ while IFS=$'\t' read -r path _alias _proj; do
     echo "skipped (not a git repo): $path" >&2
     continue
   fi
+  if foreign="$(wf_foreign_hooks_path "$dir")"; then
+    echo "skipped hook: $path: core.hooksPath comes from ${foreign%% *} git config and points to ${foreign#* }, shared outside this repo." >&2
+    echo "  set a repo-local hooksPath (git -C $dir config core.hooksPath <dir>) and rerun, or call $hook from your own hook" >&2
+    wf_set_auto_setup_merge "$dir"
+    continue
+  fi
   hooks_dir="$(wf_hooks_dir "$dir")"
   mkdir -p "$hooks_dir"
   target="$hooks_dir/commit-msg"
   if [[ -L "$target" && "$(readlink -f "$target")" == "$(readlink -f "$hook")" ]]; then
     : # already ours
+  elif [[ -L "$target" && ! -e "$target" && "$(readlink "$target")" == */agent-docs/hooks/commit-msg ]]; then
+    # Dangling link to a workspace hook that is gone (workspace moved or reinstalled elsewhere).
+    stale="$(readlink "$target")"
+    ln -sfn "$hook" "$target"
+    echo "relinked stale workspace hook in $path (it pointed to missing $stale)"
   elif [[ -e "$target" || -L "$target" ]]; then
     if git -C "$dir" ls-files --error-unmatch "$target" >/dev/null 2>&1; then
       echo "skipped: $path has a commit-msg hook tracked by git ($target); call $hook from it" >&2
@@ -50,6 +66,6 @@ while IFS=$'\t' read -r path _alias _proj; do
   else
     ln -s "$hook" "$target"
   fi
-  git -C "$dir" config branch.autoSetupMerge false
+  wf_set_auto_setup_merge "$dir"
   echo "installed: $path"
 done < <(wf_repos)

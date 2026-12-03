@@ -3,6 +3,15 @@
 # no Co-Authored-By trailer. Installed by install-hooks.sh. Bypass once with `git commit --no-verify`.
 # If install-hooks.sh found a hook that was already there, it was kept as commit-msg.before-workflow
 # next to this one, and it runs after these checks pass.
+#
+# Format checks are skipped, on purpose, for subjects git or a rebase generates:
+#   Merge branch|pull request|remote-tracking branch|tag|commit|changes ...
+#   Revert "..."          fixup! ...   squash! ...   amend! ...
+#   wip: ...              (a deliberate escape hatch for work in progress; squash it before merging)
+# The Co-Authored-By rule and the chained previous hook still apply to those. Anything else
+# (including "Merge the things") must match `type(KEY-n): subject`. The subject text must start with
+# a lowercase letter or a digit; unicode letters are fine (`feat(GH-1): éclair`).
+# Trailing whitespace and a CRLF line ending are ignored when the subject is read.
 set -euo pipefail
 here="$(dirname "$(readlink -f "$0")")"
 # shellcheck source=../lib/lib.sh
@@ -11,6 +20,8 @@ wf_load "$here/.."
 
 msg_file="$1"
 subject=$(grep -v '^#' "$msg_file" | head -n1 || true)
+subject="${subject%$'\r'}"                                  # CRLF message
+subject="${subject%"${subject##*[![:space:]]}"}"            # trailing whitespace
 branch=$(git symbolic-ref --short -q HEAD || true)
 
 fail() {
@@ -20,19 +31,34 @@ fail() {
   exit 1
 }
 
+# True when $1 starts with a lowercase letter or a digit, in any script. Case tables need a UTF-8
+# locale; when the machine has none, a non-ASCII first character is accepted rather than guessed at.
+utf8_locale=""
+for l in C.UTF-8 C.utf8 en_US.UTF-8 en_US.utf8; do
+  if [[ "$(LC_ALL=$l bash -c 'printf %s "${#1}"' _ é 2>/dev/null)" == 1 ]]; then utf8_locale="$l"; break; fi
+done
+starts_lowercase() {
+  if [[ -n "$utf8_locale" ]]; then
+    LC_ALL="$utf8_locale" bash -c '[[ $1 =~ ^[[:lower:][:digit:]] ]]' _ "$1"
+  else
+    LC_ALL=C bash -c '[[ $1 =~ ^[a-z0-9] || $1 =~ ^[^[:print:][:cntrl:]] ]]' _ "$1"
+  fi
+}
+
 validate() {
   if grep -qi '^co-authored-by:' "$msg_file"; then
     fail "Co-Authored-By trailers are not used in this workspace"
   fi
 
   case "$subject" in
-    Merge\ *|Revert\ *|fixup!\ *|squash!\ *|amend!\ *|wip:\ *) return 0 ;;
+    "Merge branch "*|"Merge pull request "*|"Merge remote-tracking branch "*|"Merge tag "*|"Merge commit "*|"Merge changes "*) return 0 ;;
+    Revert\ \"*|fixup!\ *|squash!\ *|amend!\ *|wip:\ *) return 0 ;;
   esac
 
   [[ "$subject" =~ ^(${COMMIT_TYPES})(\(([A-Za-z0-9-]+)\))?:\ (.+)$ ]] || fail "subject does not match the format"
   local type="${BASH_REMATCH[1]}" scope="${BASH_REMATCH[3]}" text="${BASH_REMATCH[4]}"
 
-  [[ "$text" =~ ^[a-z0-9] ]] || fail "subject text must start lowercase"
+  starts_lowercase "$text" || fail "subject text must start with a lowercase letter or a digit"
   [[ "$text" != *. ]] || fail "no trailing period"
 
   local branch_ticket

@@ -9,9 +9,12 @@
 #
 # Only files that are still identical to what the kit installs are removed. Anything you or the
 # agent edited (a filled-in AGENTS.md, a tuned skill) is kept and listed. Git hooks are unlinked
-# and a hook that was there before is put back. branch.autoSetupMerge is unset. Memory seeds that
-# were not edited are removed; MEMORY.md and ~/.claude/settings.json are left alone (restore
-# settings from the newest settings.json.bak-workflow-* backup if you want the trailer back).
+# and a hook that was there before is put back. branch.autoSetupMerge is reverted only where the
+# kit set it (install-hooks.sh records that in the repo's git config); a value you had before, or
+# a repo installed by kit 0.3.0 or older, is left alone. Memory seeds that were not edited are
+# removed, and so is MEMORY.md when it still holds only the seed lines install.sh wrote (an edited
+# index is kept). ~/.claude/settings.json is left alone (restore it from the newest
+# settings.json.bak-workflow-* backup if you want the trailer back). Leftover *.new files are listed.
 set -euo pipefail
 kit="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 apply=0
@@ -91,9 +94,17 @@ while IFS=$'\t' read -r path _alias _proj; do
   else
     echo "  none    $path (workspace hook not linked)"
   fi
-  if [[ "$(git -C "$dir" config branch.autoSetupMerge || true)" == false ]]; then
-    echo "  unset   $path branch.autoSetupMerge"
-    if (( apply )); then git -C "$dir" config --unset branch.autoSetupMerge; fi
+  if [[ "$(git -C "$dir" config --local --get workflow.autoSetupMergeSetByKit || true)" == true ]]; then
+    prev="$(git -C "$dir" config --local --get workflow.previousAutoSetupMerge || true)"
+    if [[ -n "$prev" ]]; then echo "  restore $path branch.autoSetupMerge=$prev"; else echo "  unset   $path branch.autoSetupMerge"; fi
+    if (( apply )); then
+      if [[ -n "$prev" ]]; then git -C "$dir" config --local branch.autoSetupMerge "$prev"; else git -C "$dir" config --local --unset branch.autoSetupMerge || true; fi
+      git -C "$dir" config --local --unset workflow.autoSetupMergeSetByKit || true
+      git -C "$dir" config --local --unset workflow.previousAutoSetupMerge 2>/dev/null || true
+      git -C "$dir" config --local --remove-section workflow 2>/dev/null || true
+    fi
+  elif [[ -n "$(git -C "$dir" config --local --get branch.autoSetupMerge || true)" ]]; then
+    echo "  keep    $path branch.autoSetupMerge=$(git -C "$dir" config --local --get branch.autoSetupMerge) (not set by the kit, or set by kit 0.3.0 or older; unset it yourself if you want)"
   fi
 done < <(wf_repos)
 
@@ -124,7 +135,18 @@ if (( apply )); then
   done
 fi
 
+leftovers=()
+for base in "$ws/AGENTS.md.new" "$ws/CLAUDE.md.new"; do [[ -e "$base" ]] && leftovers+=("$base"); done
+for d in "$docs" "$ws/.claude" "$ws/.codex" "$ws/.agents" "$ws/.opencode" "$ws/.grok" "$(wf_memory_dir "$ws")"; do
+  [[ -d "$d" ]] || continue
+  while IFS= read -r -d '' f; do leftovers+=("$f"); done < <(find "$d" -name '*.new' -print0 | sort -z)
+done
+
 echo
+if (( ${#leftovers[@]} )); then
+  echo "Leftover .new files (the kit wrote them next to a file that differed; merge or delete them by hand):"
+  printf '  %s\n' "${leftovers[@]}"
+fi
 if (( ${#kept[@]} )); then
   echo "Kept (edited by you or the agent), delete by hand if you want them gone:"
   printf '  %s\n' "${kept[@]}"

@@ -68,8 +68,12 @@ while IFS=$'\t' read -r path _alias _proj; do
   dir="$ws/$path"
   git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 || { bad "$path is not a git repo"; continue; }
   hook="$(wf_hooks_dir "$dir")/commit-msg"
-  if [[ "$(readlink -f "$hook" 2>/dev/null)" == "$(readlink -f "$docs/hooks/commit-msg")" ]]; then
+  if foreign="$(wf_foreign_hooks_path "$dir")"; then
+    warn "$path has no workspace hook on purpose: core.hooksPath comes from ${foreign%% *} git config (${foreign#* }). Set a repo-local hooksPath and rerun agent-docs/hooks/install-hooks.sh, or call agent-docs/hooks/commit-msg from your hook"
+  elif [[ "$(readlink -f "$hook" 2>/dev/null)" == "$(readlink -f "$docs/hooks/commit-msg")" ]]; then
     ok "$path hook"
+  elif [[ -L "$hook" && ! -e "$hook" ]]; then
+    bad "$path hook is a dangling link to $(readlink "$hook") (workspace moved?). Rerun agent-docs/hooks/install-hooks.sh from the new location"
   else
     bad "$path hook not linked (run agent-docs/hooks/install-hooks.sh)"
   fi

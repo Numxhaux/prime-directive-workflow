@@ -28,6 +28,15 @@ wf_load "$kit"
 ws="$WORKSPACE_ROOT"
 claude_home="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 build="$kit/build/workspace"
+settings="$claude_home/settings.json"
+
+# --user-settings edits a JSON file with jq. Refuse a file jq cannot parse (comments, trailing
+# commas) before anything is written, instead of failing halfway.
+if (( user_settings )) && wf_has_target claude && [[ -e "$settings" ]] && ! jq -e 'type == "object"' "$settings" >/dev/null 2>&1; then
+  echo "install: $settings is not a plain JSON object (comments or trailing commas?), so --user-settings cannot edit it." >&2
+  echo "  Nothing was written. Fix the file, or set \"attribution\": {\"commit\": \"\", \"pr\": \"\"} by hand and rerun without --user-settings." >&2
+  exit 1
+fi
 
 new_files=()
 place() {
@@ -91,7 +100,6 @@ if (( user_settings )) && ! wf_has_target claude; then
   user_settings=0
 fi
 if (( user_settings )); then
-  settings="$claude_home/settings.json"
   if [[ -f "$settings" ]] && jq -e '.attribution.commit == "" and .attribution.pr == ""' "$settings" >/dev/null 2>&1; then
     echo "User settings: attribution already off in $settings"
   else
@@ -103,8 +111,16 @@ if (( user_settings )); then
       n=1
       while [[ -e "$backup" ]]; do backup="$settings.bak-workflow-$(date +%Y%m%d-%H%M%S)-$n"; n=$((n + 1)); done
       cp -p "$settings" "$backup"
-      jq -s '.[0] * .[1]' "$backup" "$kit/settings/user-settings.json" >"$settings.tmp" && mv "$settings.tmp" "$settings"
-      echo "  backup: $backup"
+      tmp_settings="$(mktemp "$settings.tmp.XXXXXX")"
+      cp -p "$settings" "$tmp_settings"   # keeps the file mode; the content is replaced below
+      if jq -s '.[0] * .[1]' "$backup" "$kit/settings/user-settings.json" >"$tmp_settings" && jq -e 'type == "object"' "$tmp_settings" >/dev/null; then
+        mv "$tmp_settings" "$settings"
+        echo "  backup: $backup"
+      else
+        rm -f "$tmp_settings" "$backup"
+        echo "install: could not merge the attribution keys into $settings; it was left unchanged" >&2
+        exit 1
+      fi
     fi
   fi
 fi

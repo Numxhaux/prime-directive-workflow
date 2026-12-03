@@ -104,8 +104,9 @@ copy_skill_dir() {
   done < <(find "$src" -type f -print0)
 }
 
-# read_only <agent file>: true when the agent declares a tool list without Edit/Write.
-read_only() {
+# no_edit_tools <agent file>: true when the agent declares a tool list without Edit/Write.
+# That removes the edit tools only; Bash (if listed) can still write files.
+no_edit_tools() {
   local tools
   tools="$(fm_get "$1" tools)"
   [[ -n "$tools" && ! "$tools" =~ (^|[ ,])(Edit|Write|MultiEdit|NotebookEdit)([ ,]|$) ]]
@@ -139,7 +140,7 @@ for t in $(wf_targets); do
       for f in "$rendered"/agents/*.md; do
         name="$(fm_get "$f" name)"
         instr="$(body "$f" | sed '/./,$!d')"
-        if read_only "$f"; then instr="Read-only role: do not edit, create or delete files."$'\n\n'"$instr"; fi
+        if no_edit_tools "$f"; then instr="Inspection-only role (an instruction, not a sandbox): do not edit, create or delete files, with any tool."$'\n\n'"$instr"; fi
         mkdir -p "$ws/.codex/agents"
         printf 'name = %s\ndescription = %s\ndeveloper_instructions = %s\n' \
           "$(q "$name")" "$(q "$(fm_get "$f" description)")" "$(q "$instr")" >"$ws/.codex/agents/$name.toml"
@@ -147,14 +148,14 @@ for t in $(wf_targets); do
       ;;
     opencode)
       # Skills: .opencode/skills/<name>/SKILL.md. Agents: .opencode/agents/<name>.md with
-      # mode: subagent; read-only roles get `permission: edit: deny`.
+      # mode: subagent; roles without edit tools get `permission: edit: deny` (bash stays allowed).
       for d in "$rendered"/skills/*/; do d="${d%/}"; copy_skill_dir "$d" "$ws/.opencode/skills/$(basename "$d")"; done
       for f in "$rendered"/agents/*.md; do
         name="$(fm_get "$f" name)"
         mkdir -p "$ws/.opencode/agents"
         {
           printf -- '---\ndescription: %s\nmode: subagent\n' "$(q "$(fm_get "$f" description)")"
-          if read_only "$f"; then printf 'permission:\n  edit: deny\n'; fi
+          if no_edit_tools "$f"; then printf 'permission:\n  edit: deny\n'; fi
           printf -- '---\n'
           body "$f"
         } >"$ws/.opencode/agents/$name.md"

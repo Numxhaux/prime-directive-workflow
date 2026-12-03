@@ -82,7 +82,7 @@ if need opencode; then
     if [[ "$a" == implementer ]]; then
       check "agent $a may edit" test "$(jq '[.permission[] | select(.permission == "edit" and .action == "deny")] | length' <<<"$j")" = 0
     else
-      check "agent $a cannot edit" test "$(jq '[.permission[] | select(.permission == "edit" and .action == "deny")] | length' <<<"$j")" -ge 1
+      check "agent $a has edit tools denied" test "$(jq '[.permission[] | select(.permission == "edit" and .action == "deny")] | length' <<<"$j")" -ge 1
     fi
   done
 fi

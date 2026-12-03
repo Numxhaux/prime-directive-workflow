@@ -55,7 +55,7 @@ Each repo may have its own `AGENTS.md` or `CLAUDE.md`. Read it before changing t
 ## Working speed
 
 - Fire independent calls in one batch: greps across repos, `git status` per repo, doc and memory reads.
-- Fan out one read-only search agent per repo for cross-repo questions.
+- Fan out one inspection-only search agent per repo for cross-repo questions.
 - Run long jobs (full test suite, builds, `docker compose up`) in the background.
 - No re-read of a file you just edited; no full suite to confirm a one-line change.
 

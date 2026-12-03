@@ -357,14 +357,13 @@ check "valid settings still work" "$kit/bin/install.sh" --apply --user-settings
 check_not "no tmp file left after success" bash -c "ls '$HOME/.claude' | grep -q '\.tmp'"
 rm -rf "$HOME/.claude"
 
-echo "workflow.env is linted before it is sourced"
+echo "workflow.env is parsed, never sourced"
 new_ws "$tmp/ws-env" "claude"
 cp "$kit/workflow.env" "$tmp/env.good"
 env_with() { cp "$tmp/env.good" "$kit/workflow.env"; sed -i '/^TRACKER_NAME=/d' "$kit/workflow.env"; printf '%s\n' "$1" >>"$kit/workflow.env"; }
 pwn="$tmp/pwned"
 env_with "TRACKER_NAME=\"\$(touch $pwn)\""
 check_not "command substitution is rejected" "$kit/bin/render.sh"
-check_not "command substitution did not run" test -e "$pwn"
 env_with "TRACKER_NAME=\"\`touch $pwn\`\""
 check_not "backticks are rejected" "$kit/bin/render.sh"
 env_with "TRACKER_NAME=\"it's \$(touch $pwn) done\""
@@ -376,20 +375,47 @@ line two\""
 check_not "a value over two lines is rejected" "$kit/bin/render.sh"
 env_with "touch $pwn"
 check_not "a bare command line is rejected" "$kit/bin/render.sh"
+# The three bypasses an earlier linter let through (they ran code when the file was sourced).
+env_with "TRACKER_NAME=x touch $pwn"
+check_not "bypass a) assignment followed by a command is rejected" "$kit/bin/render.sh"
+env_with "TRACKER_NAME='\$(touch $pwn)'
+WORKSPACE_NAME=\"\${TRACKER_NAME@P}\""
+check_not "bypass b) \${VAR@P} prompt expansion is rejected" "$kit/bin/render.sh"
+env_with "TRACKER_NAME='a[\$(touch $pwn)]'
+WORKSPACE_NAME=\"\${x[TRACKER_NAME]}\""
+check_not "bypass c) array-subscript arithmetic is rejected" "$kit/bin/render.sh"
+# shellcheck disable=SC2016  # the dollar signs are literal text for the parser to refuse
+for bad in 'WORKSPACE_NAME="${HOME:-x}"' 'WORKSPACE_NAME="${HOME/h/x}"' 'WORKSPACE_NAME="$((1+1))"' 'WORKSPACE_NAME="$1"' 'WORKSPACE_NAME="$NOPE_NOT_DEFINED"' 'WORKSPACE_NAME=$HOME' 'WORKSPACE_NAME=~' "WORKSPACE_NAME=\$'x'" 'WORKSPACE_NAME="x" y'; do
+  env_with "$bad"
+  check_not "rejected: $bad" "$kit/bin/render.sh"
+done
+for k in PATH IFS BASH_ENV PS4 SHELLOPTS LD_PRELOAD HOME UNKNOWN_KEY; do
+  env_with "$k=/tmp/x"
+  check_not "key $k is not allowed" "$kit/bin/render.sh"
+done
 check "none of them ran" bash -c "! test -e '$pwn'"
+env_with "TRACKER_NAME=\"\$(touch $pwn)\""
 out="$("$kit/bin/install.sh" --apply 2>&1)" || true
-check "install refuses too, with a pointer to SECURITY.md" contains "refusing to source" "$out"
+check "install refuses too, with a pointer to SECURITY.md" contains "refusing to load" "$out"
+check "install refused before writing anything" bash -c "! test -e '$tmp/ws-env/AGENTS.md'"
 env_with "TRACKER_NAME='it'\\''s \$(touch $pwn) literal'"
 out="$("$kit/bin/render.sh" 2>&1)"; rc=$?
 check "single-quoted free text is accepted" test "$rc" -eq 0
 check "single-quoted text stays literal" grep -qF "it's \$(touch $pwn) literal" "$kit/build/workspace/AGENTS.md"
 check "single-quoted text did not run" bash -c "! test -e '$pwn'"
-# shellcheck disable=SC2016  # $HOME is meant literally: the lint must accept it inside double quotes
+env_with "TRACKER_NAME='a & b \\ c \\\\ d'"
+"$kit/bin/render.sh" >/dev/null 2>&1
+check "'&' and backslashes in a single-quoted value render literally" grep -qF 'a & b \ c \\ d' "$kit/build/workspace/AGENTS.md"
+# shellcheck disable=SC2016  # $HOME is meant literally: the parser expands it inside double quotes
 env_with 'TRACKER_NAME="Tom'"'"'s $HOME board" # trailing comment'
 check "apostrophe and \$VAR inside double quotes are accepted" "$kit/bin/render.sh"
+check "\$HOME inside double quotes expands" grep -qF "Tom's $HOME board" "$kit/build/workspace/AGENTS.md"
 for f in "$src/workflow.env.example" "$src"/examples/workflow.env.*; do
-  check "shipped $(basename "$f") passes the lint" bash -c "source '$src/lib/lib.sh' && wf_lint_env '$f'"
+  check "shipped $(basename "$f") loads" bash -c "source '$src/lib/lib.sh' && wf_parse_env '$f' && test \${#REPOS[@]} -eq 2"
+  check "shipped $(basename "$f"): \$HOME expands in WORKSPACE_ROOT and CACHE_DIR" bash -c "source '$src/lib/lib.sh' && wf_parse_env '$f' && test \"\$WORKSPACE_ROOT\" = \"\$HOME/development/my-product\" && test \"\$CACHE_DIR\" = \"\$HOME/.cache\""
 done
+check "a key defined earlier can be used in double quotes" bash -c "printf 'WORKSPACE_NAME=\"Acme\"\nTRACKER_NAME=\"\${WORKSPACE_NAME} board\"\n' >'$tmp/ref.env' && source '$src/lib/lib.sh' && wf_parse_env '$tmp/ref.env' && test \"\$TRACKER_NAME\" = 'Acme board'"
+check "REPOS may span lines and carry comments" bash -c "printf 'REPOS=(\n  \"a|a|g/a\" # first\n  \"b|b|g/b\"\n)\n' >'$tmp/arr.env' && source '$src/lib/lib.sh' && wf_parse_env '$tmp/arr.env' && test \${#REPOS[@]} -eq 2 && test \"\${REPOS[1]}\" = 'b|b|g/b'"
 
 echo "Uninstall: autoSetupMerge and leftovers"
 new_ws "$tmp/ws-asm" "claude"

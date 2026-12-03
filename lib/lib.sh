@@ -7,60 +7,159 @@ if (( BASH_VERSINFO[0] < 4 )); then
   exit 2
 fi
 
-# wf_lint_env <file>: workflow.env is sourced as bash, so refuse anything that is not a plain
-# `KEY="value"` line before it gets near `source`. Accepted: blank lines, comments, `KEY=value`
-# assignments (optionally after `export`), and the elements of a `KEY=( ... )` array. Inside
-# double quotes `$VAR` and `${VAR}` are fine; `$(...)`, backticks and a newline inside a value are
-# not. Outside quotes only bare words are allowed (no `;`, `|`, `&`, `<`, `>`, `$`, and a `\` that is not part of `'\''`).
-# Single-quoted text is literal and always accepted. Prints the problem and returns 1.
-# shellcheck disable=SC1003  # the lone backslashes below are literal characters being matched
-wf_lint_env() {
-  local file="$1" line n=0 in_array=0 i c nx state rest
+# ---- workflow.env loader ------------------------------------------------------------------
+# workflow.env is NOT sourced. It is read by the small parser below, so nothing in it can run
+# code. Accepted lines (nothing else):
+#   blank lines and `# comments`
+#   [export ]KEY=value          KEY must be one of the keys the kit knows (WF_ENV_SCALARS)
+#   REPOS=( "a" "b" ... )       the one array key (WF_ENV_ARRAYS), items may span lines
+# A value is one or more adjacent pieces: 'single quoted' (literal, no escapes; write an embedded
+# quote as '\''), "double quoted" (only $NAME and ${NAME} expand, where NAME is an environment
+# variable or a key defined earlier in the file; \$ \" \\ \` escape; any other $, and backticks,
+# are errors), or a bare word of letters, digits and _ . / : @ % + , = -. After a value only
+# whitespace and a ` #` comment may follow. Unknown keys (PATH, IFS, BASH_ENV, ...) are errors.
+WF_ENV_SCALARS=" AGENT_TARGETS WORKSPACE_NAME WORKSPACE_ROOT DEFAULT_BRANCH TICKET_KEY COMMIT_TYPES TRACKER_NAME TRACKER_HOWTO FORGE FORGE_HOST CHANGE_REQUEST VERIFY_SURFACE REVIEW_FOCUS CONTRACT_IDENTIFIERS CACHE_DIR "
+WF_ENV_ARRAYS=" REPOS "
+
+# _wf_env_value <name>: sets _wf_v to the value of an env var or an earlier key; fails if unset.
+_wf_env_value() {
+  local name="$1"
+  if [[ "$_wf_seen" == *" $name "* ]]; then _wf_v="${!name-}"; return 0; fi
+  if printenv "$name" >/dev/null 2>&1; then _wf_v="$(printenv "$name")"; return 0; fi
+  _wf_err="\$$name is not defined (use an environment variable such as \$HOME, or a key defined earlier in the file)"
+  return 1
+}
+
+# _wf_env_word <text> <index> <in_array>: reads one value starting at <index>. Sets _wf_val (the
+# value) and _wf_pos (index after it). Fails with _wf_err set.
+# shellcheck disable=SC1003  # the lone backslashes are literal characters being matched
+_wf_env_word() {
+  local LC_ALL=C
+  local s="$1" i="$2" in_array="$3" n=${#1} c nx name rest piece q="'" started=0
+  _wf_val=""
+  while (( i < n )); do
+    c="${s:i:1}"
+    case "$c" in
+      "'")
+        rest="${s:i+1}"
+        [[ "$rest" == *"$q"* ]] || { _wf_err="unterminated single quote"; return 1; }
+        piece="${rest%%"$q"*}"; _wf_val+="$piece"; i=$((i + ${#piece} + 2)); started=1 ;;
+      '"')
+        i=$((i + 1)); started=1
+        while :; do
+          (( i < n )) || { _wf_err="unterminated double quote"; return 1; }
+          c="${s:i:1}"
+          case "$c" in
+            '"') i=$((i + 1)); break ;;
+            '\')
+              nx="${s:i+1:1}"
+              case "$nx" in
+                '$'|'"'|'\'|'`') _wf_val+="$nx" ;;
+                '') _wf_err="dangling backslash"; return 1 ;;
+                *) _wf_val+="\\$nx" ;;
+              esac
+              i=$((i + 2)) ;;
+            '`') _wf_err="backticks (command substitution) are not allowed; single-quote the value"; return 1 ;;
+            '$')
+              rest="${s:i+1}"
+              if [[ "$rest" =~ ^\{([A-Za-z_][A-Za-z0-9_]*)\} ]]; then
+                name="${BASH_REMATCH[1]}"; i=$((i + ${#name} + 3))
+              elif [[ "$rest" =~ ^([A-Za-z_][A-Za-z0-9_]*) ]]; then
+                name="${BASH_REMATCH[1]}"; i=$((i + ${#name} + 1))
+              else
+                _wf_err="only \$NAME and \${NAME} are allowed in double quotes (no \$(...), \${...} operators, \$1 or \$\$); single-quote the value or escape the dollar as \\\$"
+                return 1
+              fi
+              _wf_env_value "$name" || return 1
+              _wf_val+="$_wf_v" ;;
+            *) _wf_val+="$c"; i=$((i + 1)) ;;
+          esac
+        done ;;
+      [A-Za-z0-9_./:@%+,=-]) _wf_val+="$c"; i=$((i + 1)); started=1 ;;
+      '\')
+        # only the `'\''` idiom: a backslash directly before a single quote, outside quotes
+        [[ "${s:i+1:1}" == "$q" ]] || { _wf_err="unquoted backslash is not allowed (put the value in quotes)"; return 1; }
+        _wf_val+="$q"; i=$((i + 2)); started=1 ;;
+      ' '|$'\t') break ;;
+      ')') if [[ "$in_array" == 1 ]]; then break; fi
+           _wf_err="unquoted ')' is not allowed here"; return 1 ;;
+      *) _wf_err="unquoted '$c' is not allowed (put the value in quotes)"; return 1 ;;
+    esac
+  done
+  (( started )) || { _wf_err="expected a value"; return 1; }
+  _wf_pos=$i
+}
+
+# _wf_env_skip <text> <index>: sets _wf_pos after spaces/tabs; sets _wf_end=1 at the end of the
+# line or at a comment that starts after whitespace.
+_wf_env_skip() {
+  local s="$1" i="$2" n=${#1}
+  while (( i < n )) && [[ "${s:i:1}" == ' ' || "${s:i:1}" == $'\t' ]]; do i=$((i + 1)); done
+  _wf_pos=$i; _wf_end=0
+  if (( i >= n )) || [[ "${s:i:1}" == '#' ]]; then _wf_end=1; fi
+}
+
+# wf_parse_env <file>: loads workflow.env as described above into global variables.
+# Prints "workflow: <file>:<line>: <problem>" and returns 1 on the first error.
+wf_parse_env() {
+  local LC_ALL=C
+  local file="$1" line n=0 i key in_array=0 exp
+  _wf_seen=" "
+  REPOS=()
+  _wf_elems=()
+  _wf_fail() { echo "workflow: $file:$n: $_wf_err: $line" >&2; return 1; }
   while IFS= read -r line || [[ -n "$line" ]]; do
     n=$((n + 1))
     line="${line%$'\r'}"
-    [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
-    rest="$line"
+    i=0
     if (( in_array )); then
-      if [[ "$line" =~ ^[[:space:]]*\)[[:space:]]*(#.*)?$ ]]; then in_array=0; continue; fi
-    elif [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=\([[:space:]]*(#.*)?$ ]]; then
-      in_array=1; continue
-    elif [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=(.*)$ ]]; then
-      rest="${BASH_REMATCH[2]}"
+      :
     else
-      echo "workflow: $file:$n: only KEY=\"value\" lines are allowed in workflow.env: $line" >&2
-      return 1
+      _wf_env_skip "$line" 0; i=$_wf_pos
+      (( _wf_end )) && continue
+      exp=0
+      if [[ "${line:i}" =~ ^export[[:space:]]+ ]]; then exp=1; i=$((i + ${#BASH_REMATCH[0]})); fi
+      if [[ "${line:i}" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]]; then
+        key="${BASH_REMATCH[1]}"; i=$((i + ${#key} + 1))
+      else
+        _wf_err="only KEY=value lines, comments and the REPOS=( ... ) array are allowed in workflow.env"; _wf_fail; return 1
+      fi
+      if [[ "$WF_ENV_ARRAYS" == *" $key "* ]]; then
+        if [[ "${line:i:1}" != '(' ]]; then _wf_err="$key must be an array: $key=( \"...\" )"; _wf_fail; return 1; fi
+        i=$((i + 1)); in_array=1; _wf_elems=()
+      elif [[ "$WF_ENV_SCALARS" == *" $key "* ]]; then
+        if (( i >= ${#line} )) || [[ "${line:i:1}" == ' ' || "${line:i:1}" == $'\t' ]]; then
+          _wf_val=""; _wf_pos=$i
+        else
+          _wf_env_word "$line" "$i" 0 || { _wf_fail; return 1; }
+        fi
+        _wf_env_skip "$line" "$_wf_pos"
+        (( _wf_end )) || { _wf_err="unexpected text after the value (quote values that contain spaces or special characters)"; _wf_fail; return 1; }
+        printf -v "$key" '%s' "$_wf_val"
+        (( exp )) && export "${key?}"
+        _wf_seen+="$key "
+        continue
+      else
+        _wf_err="unknown key '$key' (workflow.env may only set:${WF_ENV_SCALARS}${WF_ENV_ARRAYS})"; _wf_fail; return 1
+      fi
     fi
-    state=none
-    for (( i = 0; i < ${#rest}; i++ )); do
-      c="${rest:i:1}"; nx="${rest:i+1:1}"
-      case "$state" in
-        single) [[ "$c" == "'" ]] && state=none ;;
-        double)
-          case "$c" in
-            '"') state=none ;;
-            '\') i=$((i + 1)) ;;
-            '`') echo "workflow: $file:$n: backticks (command substitution) are not allowed in workflow.env; single-quote the value" >&2; return 1 ;;
-            '$') if [[ "$nx" == "(" ]]; then echo "workflow: $file:$n: \$(...) (command substitution) is not allowed in workflow.env; single-quote the value" >&2; return 1; fi ;;
-          esac ;;
-        none)
-          case "$c" in
-            "'") state=single ;;
-            '"') state=double ;;
-            [A-Za-z0-9_./:@%+,=~-]|' '|$'\t') ;;
-            '\') if [[ "$nx" == "'" ]]; then i=$((i + 1)); else echo "workflow: $file:$n: unquoted backslash is not allowed in workflow.env: $line" >&2; return 1; fi ;;
-            '#') [[ "${rest:i-1:1}" == " " || "${rest:i-1:1}" == $'\t' ]] && break
-                 echo "workflow: $file:$n: unexpected '#' in workflow.env: $line" >&2; return 1 ;;
-            *) echo "workflow: $file:$n: unquoted '$c' is not allowed in workflow.env (put the value in quotes): $line" >&2; return 1 ;;
-          esac ;;
-      esac
+    # inside REPOS=( ... ): words until ")" or the end of the line
+    while :; do
+      _wf_env_skip "$line" "$i"; i=$_wf_pos
+      (( _wf_end )) && break
+      if [[ "${line:i:1}" == ')' ]]; then
+        _wf_env_skip "$line" $((i + 1))
+        (( _wf_end )) || { _wf_err="unexpected text after ')'"; _wf_fail; return 1; }
+        REPOS=("${_wf_elems[@]+"${_wf_elems[@]}"}")
+        in_array=0; _wf_seen+="REPOS "
+        break
+      fi
+      _wf_env_word "$line" "$i" 1 || { _wf_fail; return 1; }
+      _wf_elems+=("$_wf_val"); i=$_wf_pos
     done
-    if [[ "$state" != none ]]; then
-      echo "workflow: $file:$n: unterminated quote; a value must stay on one line: $line" >&2
-      return 1
-    fi
   done <"$file"
-  if (( in_array )); then echo "workflow: $file: REPOS array is not closed" >&2; return 1; fi
+  if (( in_array )); then n=$((n + 1)); line=""; _wf_err="the REPOS array is not closed"; _wf_fail; return 1; fi
+  unset -f _wf_fail
   return 0
 }
 
@@ -70,9 +169,7 @@ wf_load() {
     echo "workflow: missing $cfg (copy workflow.env.example and edit it)" >&2
     exit 2
   fi
-  wf_lint_env "$cfg" || { echo "workflow: refusing to source $cfg (see docs/BOOTSTRAP.md and SECURITY.md)" >&2; exit 2; }
-  # shellcheck source=/dev/null
-  source "$cfg"
+  wf_parse_env "$cfg" || { echo "workflow: refusing to load $cfg (see SECURITY.md and docs/BOOTSTRAP.md)" >&2; exit 2; }
   # Older configs have no AGENT_TARGETS: they get Claude Code only, as before.
   AGENT_TARGETS="${AGENT_TARGETS:-claude}"
   wf_validate
@@ -112,7 +209,7 @@ wf_validate() {
   [[ "${FORGE_HOST:-}" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]]  || { echo "workflow: FORGE_HOST must be a bare host name" >&2; bad=1; }
   [[ -d "${WORKSPACE_ROOT:-/nonexistent}" ]]             || { echo "workflow: WORKSPACE_ROOT does not exist: ${WORKSPACE_ROOT:-}" >&2; bad=1; }
   local entry path alias proj
-  for entry in "${REPOS[@]}"; do
+  for entry in ${REPOS[@]+"${REPOS[@]}"}; do
     IFS='|' read -r path alias proj <<<"$entry"
     [[ -n "$path" && "$path" != /* && "$path" != *..* ]] || { echo "workflow: REPOS path must be relative to WORKSPACE_ROOT: $entry" >&2; bad=1; }
     [[ "$alias" =~ ^[a-z0-9-]+$ ]]                       || { echo "workflow: REPOS alias must be lowercase: $entry" >&2; bad=1; }
@@ -125,7 +222,7 @@ wf_validate() {
 # Prints "path<TAB>alias<TAB>project" per repo.
 wf_repos() {
   local entry path alias proj
-  for entry in "${REPOS[@]}"; do
+  for entry in ${REPOS[@]+"${REPOS[@]}"}; do
     IFS='|' read -r path alias proj <<<"$entry"
     printf '%s\t%s\t%s\n' "$path" "$alias" "$proj"
   done

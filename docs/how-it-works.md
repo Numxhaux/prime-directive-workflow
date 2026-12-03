@@ -11,7 +11,7 @@ workflow.env ──► bin/render.sh ──► build/workspace/ ──► bin/in
 
 | Piece | Where | Notes |
 |---|---|---|
-| Config | `workflow.env` (copy of `workflow.env.example` or `examples/*`) | Plain `KEY="value"` lines plus one `REPOS` array. Sourced as bash, see [SECURITY.md](../SECURITY.md) |
+| Config | `workflow.env` (copy of `workflow.env.example` or `examples/*`) | Plain `KEY="value"` lines plus one `REPOS` array. Parsed by `wf_parse_env` (never sourced, known keys only), see [SECURITY.md](../SECURITY.md) |
 | Templates | `templates/` | `AGENTS.md`, subagents, skills. `{{VAR}}` is replaced by `render.sh`; `<!-- AGENT:FILL name ... -->` blocks are left for the agent to write after reading your repos |
 | Render | `bin/render.sh` | Writes `build/rendered/` (templates filled in) and `build/workspace/` (every file to install, converted for each agent in `AGENT_TARGETS`, see [agents.md](agents.md)). Fails on any `{{VAR}}` left unresolved. Safe with `&` in values |
 | Install | `bin/install.sh` | Dry run by default. Places every file of `build/workspace/`. A target that exists and differs gets a `<file>.new` next to it |

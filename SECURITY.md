@@ -6,6 +6,7 @@
 - **The installer writes into your workspace and, with `--user-settings`, into `~/.claude/settings.json`.** It is a dry run unless you pass `--apply`, never overwrites a file that differs (it writes `<file>.new`), and keeps a timestamped backup of `settings.json`. Read the dry-run plan.
 - **Git hooks run on every commit** in the repos you list. The `commit-msg` hook only reads the message and your config, but you should still read `hooks/commit-msg`.
 - **The kit never reads or stores tokens.** `mr-status.sh` uses the login of `gh` or `glab`. Do not put credentials in `workflow.env`.
+- **Project trust in Codex and Grok Build.** Codex loads `.codex/agents/` and Grok Build loads project instructions and skills only after you trust the folder. The kit never marks a folder as trusted for you; read the generated files before you do.
 - **Templates are instructions for an AI agent.** Review `templates/` and `memory-seeds/` before installing: they change how your agent behaves, including what it may do without asking.
 
 ## Reporting a vulnerability

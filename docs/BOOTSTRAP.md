@@ -12,7 +12,8 @@ Run these in one batch:
 
 - `ls -la WS` and, for every child folder, `git -C <dir> rev-parse --show-toplevel` to find the repos.
 - For each repo: `git -C <repo> remote -v`, `git -C <repo> symbolic-ref refs/remotes/origin/HEAD`, `git -C <repo> branch -r | head -20`, and the last 30 subjects of `git log --format=%s`.
-- Existing agent files: `WS/AGENTS.md`, `WS/CLAUDE.md`, `WS/.claude/`, each repo's `AGENTS.md` / `CLAUDE.md`.
+- Existing agent files: `WS/AGENTS.md`, `WS/CLAUDE.md`, `WS/.claude/`, `WS/.codex/`, `WS/.agents/`, `WS/.opencode/`, `WS/.grok/`, each repo's `AGENTS.md` / `CLAUDE.md`.
+- Which agent CLIs are on PATH: `claude`, `codex`, `opencode`, `grok`.
 - The tools on PATH: `git`, `jq`, `glab`, `gh`, and `bash --version` (the kit needs bash 4 or newer; on macOS that means `brew install bash`).
 
 From this, derive as much of `workflow.env` as you can:
@@ -24,6 +25,7 @@ From this, derive as much of `workflow.env` as you can:
 | `TICKET_KEY` | The `ABC-123` pattern in branch names and commit subjects |
 | `COMMIT_TYPES` | The types used in commit subjects (`feat`, `fix`, ...) |
 | `CHANGE_REQUEST` | `MR` for GitLab, `PR` for GitHub |
+| `AGENT_TARGETS` | The agent you are (`claude`, `codex`, `opencode` or `grok`), plus any other agent whose folder already exists in `WS` or whose CLI is on PATH. Confirm the list with the user |
 
 ## 2. Ask only what you could not derive
 

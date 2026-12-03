@@ -40,14 +40,14 @@ for t in $(wf_targets); do
 done
 
 echo "Files"
-for rel in "${expected[@]}"; do
+for rel in ${expected[@]+"${expected[@]}"}; do
   if [[ -f "$ws/$rel" ]]; then ok "$rel"; else bad "missing $rel"; fi
 done
 cmp -s "$kit/workflow.env" "$docs/workflow.env" || warn "agent-docs/workflow.env differs from the kit's workflow.env"
 
 echo "Unfinished content"
 left=""
-for rel in "${expected[@]}"; do
+for rel in ${expected[@]+"${expected[@]}"}; do
   [[ -f "$ws/$rel" ]] && grep -qE '\{\{[A-Z_]+\}\}|AGENT:FILL' "$ws/$rel" && left+="$rel"$'\n'
 done
 if [[ -z "$left" ]]; then
@@ -56,7 +56,7 @@ else
   while read -r f; do [[ -n "$f" ]] && bad "unfilled: $f"; done <<<"$left"
 fi
 pending=""
-for rel in "${expected[@]}"; do [[ -e "$ws/$rel.new" ]] && pending+="$rel.new"$'\n'; done
+for rel in ${expected[@]+"${expected[@]}"}; do [[ -e "$ws/$rel.new" ]] && pending+="$rel.new"$'\n'; done
 if [[ -z "$pending" ]]; then
   ok "no .new files waiting"
 else

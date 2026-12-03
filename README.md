@@ -1,9 +1,17 @@
-# agent-workflow
+<p align="center">
+  <img src="assets/logo-512.png" alt="prime-directive-workflow logo: a navy shield with a glowing terminal chevron and a star" width="160">
+</p>
 
-> **Your coding agent forgets the rules by Tuesday.** This kit turns them into files, hooks and scripts that stick. Drop it into a multi-repo workspace and the agent opens one branch per ticket, writes commits the hook accepts, checks against the real system, hands review to an independent subagent, and remembers what you taught it.
+<h1 align="center">prime-directive-workflow</h1>
 
-[![CI](https://github.com/dcbert/agent-workflow/actions/workflows/ci.yml/badge.svg)](https://github.com/dcbert/agent-workflow/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+<p align="center"><strong>Your coding agent's prime directive.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/dcbert/prime-directive-workflow/actions/workflows/ci.yml"><img src="https://github.com/dcbert/prime-directive-workflow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
+</p>
+
+> **Your coding agent forgets the rules by Tuesday.** This kit turns them into files, hooks and scripts that stick. Drop it into a multi-repo workspace and the agent opens one branch per ticket, writes commits the hook accepts, checks against the real system, hands review to an independent subagent, and remembers what you taught it. Boldly going to production is fine. Doing it without a ticket, a branch and a review is not.
 
 Works with **Claude Code, OpenAI Codex CLI, opencode and Grok Build**. Pick any mix with one setting; each agent gets the same rules, skills and subagents in its own native format. Details in [Agent support](#agent-support).
 
@@ -34,13 +42,13 @@ The installer never overwrites a file that differs. It writes `<file>.new` next 
 Requirements: bash 4+, git, jq. Optional: `gh` or `glab` for `mr-status.sh`. See [Requirements](#requirements).
 
 ```bash
-git clone https://github.com/dcbert/agent-workflow
-cd agent-workflow
+git clone https://github.com/dcbert/prime-directive-workflow
+cd prime-directive-workflow
 ```
 
 **Let the agent do it.** Open your agent (Claude Code, Codex, opencode, Grok Build) in the folder that holds your repos and say:
 
-> Read `<path to agent-workflow>/docs/BOOTSTRAP.md` and set up this workspace.
+> Read `<path to prime-directive-workflow>/docs/BOOTSTRAP.md` and set up this workspace.
 
 It reads your repos, asks at most four questions, writes `workflow.env`, installs, fills in the repo map, and runs `bin/doctor.sh`.
 
@@ -156,6 +164,7 @@ It is **not** a sandbox, an agent framework or a CI replacement, and it does not
 ## Layout
 
 ```
+assets/         logo.png  logo-512.png  social-preview.png (1280x640, for Settings -> Social preview)
 bin/            install.sh  doctor.sh  render.sh  uninstall.sh
 lib/            lib.sh            shared helpers and config validation
 hooks/          commit-msg  install-hooks.sh
@@ -182,3 +191,5 @@ Ideas and objections are welcome in issues. See [CONTRIBUTING.md](CONTRIBUTING.m
 ## License
 
 [MIT](LICENSE) © 2026 Davide Bert
+
+The name is a nod to a certain TV franchise. This is an independent project, not affiliated with or endorsed by Paramount or anyone at Starfleet, and it uses no franchise logos or insignia. The logo is original.

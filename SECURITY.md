@@ -11,7 +11,7 @@
 
 ## Reporting a vulnerability
 
-Please do not open a public issue. Use GitHub's private vulnerability reporting: **Security → Report a vulnerability** on <https://github.com/dcbert/agent-workflow>. If that is not available, open an issue that says only that you have a security report, and no details, and I will contact you.
+Please do not open a public issue. Use GitHub's private vulnerability reporting: **Security → Report a vulnerability** on <https://github.com/dcbert/prime-directive-workflow>. If that is not available, open an issue that says only that you have a security report, and no details, and I will contact you.
 
 I aim to answer within a week. This is a hobby-scale project, so there is no bounty and no SLA, but I will credit you if you want.
 

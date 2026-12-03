@@ -6,10 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.2.1] - 2026-12-03
+## [0.3.0] - 2026-12-03
 
 ### Changed
+- **Renamed from `agent-workflow` to `prime-directive-workflow`.** Same project, same history up to 0.2.0; the repo is now `dcbert/prime-directive-workflow`. Nothing you installed needs to change: workspace folders (`agent-docs/`, `.claude/`, ...) and `workflow.env` keep their names, so an existing install keeps working. Only URLs and clone commands changed.
+- README intro reworked around the new name.
 - CI uses `actions/checkout@v7` and `actions/setup-node@v7` (Node 24 runtime), so the Node 20 deprecation warning is gone.
+
+### Added
+- Logo (`assets/logo.png`, `assets/logo-512.png`, transparent background so it reads on light and dark GitHub themes) and a 1280x640 social preview (`assets/social-preview.png`).
 
 ## [0.2.0] - 2026-12-03
 
@@ -45,6 +50,6 @@ First release.
 - Layout reorganised into `bin/`, `lib/`, `hooks/`, `scripts/`, `templates/`, `memory-seeds/`, `examples/`, `docs/`, `tests/`. Installed workspaces mirror it under `agent-docs/` (`lib/`, `hooks/`, `scripts/`). A workspace set up with a pre-release layout (`agent-docs/lib.sh`, `agent-docs/git-hooks/`) needs one `bin/install.sh --apply` plus a look at the old files; nothing is deleted for you.
 - `workflow.env.example` defaults to GitHub and `PR`; the GitLab version lives in `examples/workflow.env.gitlab`.
 
-[0.2.1]: https://github.com/dcbert/agent-workflow/releases/tag/v0.2.1
-[0.2.0]: https://github.com/dcbert/agent-workflow/releases/tag/v0.2.0
-[0.1.0]: https://github.com/dcbert/agent-workflow/releases/tag/v0.1.0
+[0.3.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.3.0
+[0.2.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.2.0
+[0.1.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.1.0

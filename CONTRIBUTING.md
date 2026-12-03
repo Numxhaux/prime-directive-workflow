@@ -1,4 +1,4 @@
-# Contributing
+# Contributing to prime-directive-workflow
 
 Bug reports, fixes and sharp opinions are welcome. This is a small bash-and-markdown project, so the bar for a PR is low and the bar for a *clear* PR is the one that matters.
 

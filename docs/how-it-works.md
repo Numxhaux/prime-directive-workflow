@@ -37,6 +37,8 @@ CLAUDE.md (@AGENTS.md)  .claude/agents/  .claude/skills/       claude
 
 In each repo listed in `REPOS`: a symlink `commit-msg` in the hooks directory git uses (`core.hooksPath` is respected) and `branch.autoSetupMerge=false`.
 
+If `core.hooksPath` points into the working tree (`.githooks`, `.husky/_`), nothing is linked there: a symlink with an absolute path inside the checkout would show up as an untracked file and `git add -A` would commit it. The installer prints a warning and you call `agent-docs/hooks/commit-msg` from your own hook; `doctor.sh` shows the case as a warning, not a failure. A hooks folder inside `.git`, or a repo-local `core.hooksPath` outside the working tree, is linked as before.
+
 In `~/.claude/projects/<workspace-slug>/memory/`: the memory seeds. The slug is the workspace path with every non-alphanumeric character turned into `-`. That is how Claude Code names the folder today; it is observed behaviour, not a documented interface, so it may change. `doctor.sh` warns when the folder is missing.
 
 With `--user-settings` only: `~/.claude/settings.json` gets `attribution.commit` and `attribution.pr` set to empty strings (no co-author trailer), after a timestamped backup.

@@ -7,15 +7,17 @@ Bug reports, fixes and sharp opinions are welcome. This is a small bash-and-mark
 1. **Open an issue first** for anything bigger than a typo or a small fix, so we agree on the direction before you write code.
 2. **Run the checks locally.** CI runs exactly these:
    ```bash
-   shellcheck -S style bin/*.sh hooks/* lib/lib.sh scripts/*.sh tests/e2e.sh
+   shellcheck -S style bin/*.sh hooks/* lib/lib.sh scripts/*.sh tests/*.sh
    tests/e2e.sh
    ```
    `tests/e2e.sh` installs the kit into a scratch workspace with a fake `$HOME`, so it never touches your real `~/.claude`.
+   If you have `grok`, `codex` or `opencode` installed, also run `tests/agents-load.sh`: it checks that each CLI really discovers the generated files (CI runs it with pinned versions of all three).
 3. **Add a test** for behaviour you change. The e2e script is plain bash with a `check` helper; copy a neighbouring line.
 
 ## Ground rules
 
 - **bash >= 4, git, jq.** No other hard dependencies. `gh` and `glab` stay optional.
+- **Agent targets follow the agent's docs.** A new target or path needs a source link in `docs/agents.md`. If an agent does not document something, degrade to `AGENTS.md` and say so; never guess a path.
 - **Nothing in the kit names a company, product or host.** Everything specific goes in `workflow.env`.
 - **Never overwrite a user's file.** The installer writes `<file>.new` instead. Keep it that way.
 - **Dry run by default** for anything that writes outside the kit.

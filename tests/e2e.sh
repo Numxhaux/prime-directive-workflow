@@ -163,6 +163,126 @@ check "edited AGENTS.md kept" test -f "$ws/AGENTS.md"
 check "uninstall lists kept files" contains "AGENTS.md" "$out"
 check "memory seed removed" bash -c "! test -e '$mem/feedback_no_coauthor_trailer.md'"
 
+check "claude-only memory index removed" bash -c "! test -e '$mem/MEMORY.md'"
+check_not "claude-only AGENTS.md has no portable memory section" grep -q 'agent-docs/memory' "$ws/AGENTS.md"
+
+# ---------------------------------------------------------------------------------------
+# Agent targets: codex, opencode, grok (and claude alongside).
+# ---------------------------------------------------------------------------------------
+new_ws() { # new_ws <dir> <targets>: fresh workspace with two repos and a matching workflow.env
+  rm -rf "$1"; mkdir -p "$1"
+  local r
+  for r in backend web; do
+    git -C "$1" init -q -b main "$r"
+    git -C "$1/$r" commit -q --allow-empty -m init
+  done
+  cp "$kit/workflow.env.example" "$kit/workflow.env"
+  sed -i "s#^WORKSPACE_ROOT=.*#WORKSPACE_ROOT=\"$1\"#" "$kit/workflow.env"
+  sed -i "s#^AGENT_TARGETS=.*#AGENT_TARGETS=\"$2\"#" "$kit/workflow.env"
+}
+fill() { sed -i 's/<!-- AGENT:FILL[^>]*-->/filled/' "$1/AGENTS.md"; }
+skills=(explain-the-number mr-babysit ticket worktree-cleanup)
+agents=(implementer repo-scout reviewer)
+
+echo "Targets: validation"
+check "example sets AGENT_TARGETS=claude" grep -q '^AGENT_TARGETS="claude"' "$src/workflow.env.example"
+new_ws "$tmp/ws-bad" "claude,cursor"
+check_not "unknown target rejected" "$kit/bin/render.sh"
+new_ws "$tmp/ws-bad" "claude, codex"
+check_not "target list with spaces rejected" "$kit/bin/render.sh"
+new_ws "$tmp/ws-bad" "codex"
+sed -i '/^AGENT_TARGETS=/d' "$kit/workflow.env"
+out="$("$kit/bin/render.sh" 2>&1)"
+check "missing AGENT_TARGETS defaults to claude" contains "targets: claude)" "$out"
+
+echo "Targets: all four"
+all="$tmp/ws-all"
+new_ws "$all" "claude,codex,opencode,grok"
+out="$("$kit/bin/install.sh" 2>&1)"; rc=$?
+check "dry run exits 0" test "$rc" -eq 0
+check_not "dry run writes nothing" test -e "$all/AGENTS.md"
+check "dry run lists codex agents" contains "$all/.codex/agents/reviewer.toml" "$out"
+out="$("$kit/bin/install.sh" --apply 2>&1)"; rc=$?
+check "apply exits 0" test "$rc" -eq 0
+for sk in "${skills[@]}"; do
+  check "claude skill $sk" test -f "$all/.claude/skills/$sk/SKILL.md"
+  check "codex skill $sk (.agents/skills)" test -f "$all/.agents/skills/$sk/SKILL.md"
+  check "opencode skill $sk" test -f "$all/.opencode/skills/$sk/SKILL.md"
+  check "grok skill $sk" test -f "$all/.grok/skills/$sk/SKILL.md"
+  check "portable skill $sk has quoted name" grep -qx "name: \"$sk\"" "$all/.grok/skills/$sk/SKILL.md"
+done
+for a in "${agents[@]}"; do
+  check "claude agent $a" test -f "$all/.claude/agents/$a.md"
+  check "codex agent $a.toml" grep -q "^name = \"$a\"" "$all/.codex/agents/$a.toml"
+  check "codex agent $a has developer_instructions" grep -q '^developer_instructions = "' "$all/.codex/agents/$a.toml"
+  check "opencode agent $a is a subagent" grep -qx 'mode: subagent' "$all/.opencode/agents/$a.md"
+  check "grok agent $a" grep -qx "name: \"$a\"" "$all/.grok/agents/$a.md"
+  check_not "grok agent $a has no Claude model alias" grep -q '^model:' "$all/.grok/agents/$a.md"
+  check_not "opencode agent $a has no Claude model alias" grep -q '^model:' "$all/.opencode/agents/$a.md"
+done
+check "opencode reviewer is read-only" grep -q '^  edit: deny' "$all/.opencode/agents/reviewer.md"
+check_not "opencode implementer can edit" grep -q 'edit: deny' "$all/.opencode/agents/implementer.md"
+check "codex repo-scout told it is read-only" grep -q 'Read-only role' "$all/.codex/agents/repo-scout.toml"
+check "grok reviewer keeps its tool list" grep -qx 'tools: Read, Grep, Glob, Bash' "$all/.grok/agents/reviewer.md"
+check "codex TOML parses" bash -c "command -v python3 >/dev/null || exit 0; python3 -c 'import sys,tomllib; [tomllib.load(open(f,\"rb\")) for f in sys.argv[1:]]' '$all'/.codex/agents/*.toml"
+check "CLAUDE.md written with claude in targets" test -f "$all/CLAUDE.md"
+check "portable memory seeded" test -f "$all/agent-docs/memory/feedback_no_coauthor_trailer.md"
+check "portable memory index" grep -q 'Destructive commands' "$all/agent-docs/memory/MEMORY.md"
+check "AGENTS.md points at portable memory" grep -q 'agent-docs/memory/MEMORY.md' "$all/AGENTS.md"
+check "AGENTS.md mentions Claude memory copy" grep -q 'Claude Code also keeps' "$all/AGENTS.md"
+check "claude memory seeded too" test -f "$HOME/.claude/projects/$(printf '%s' "$all" | sed 's/[^A-Za-z0-9]/-/g')/memory/MEMORY.md"
+out="$("$kit/bin/install.sh" --apply 2>&1)"
+check "second apply has no DIFFERS" lacks "DIFFERS" "$out"
+check "second apply creates nothing" lacks "  create " "$out"
+echo "edited" >>"$all/.codex/agents/reviewer.toml"
+out="$("$kit/bin/install.sh" --apply 2>&1)"
+check "edited codex agent gets a .new, not overwritten" bash -c "test -f '$all/.codex/agents/reviewer.toml.new' && grep -q '^edited$' '$all/.codex/agents/reviewer.toml'"
+out="$("$kit/bin/doctor.sh" 2>&1)"
+check "doctor flags codex .new file" contains "merge and delete: .codex/agents/reviewer.toml.new" "$out"
+mv "$all/.codex/agents/reviewer.toml.new" "$all/.codex/agents/reviewer.toml"
+fill "$all"
+out="$("$kit/bin/doctor.sh" 2>&1)"; rc=$?
+check "doctor OK for all targets" test "$rc" -eq 0
+check "doctor checked grok files" contains "ok    .grok/agents/reviewer.md" "$out"
+rm "$all/.opencode/agents/reviewer.md"
+check_not "doctor fails on a missing opencode agent" "$kit/bin/doctor.sh"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+out="$("$kit/bin/uninstall.sh" --apply 2>&1)"; rc=$?
+check "uninstall exits 0" test "$rc" -eq 0
+for d in .codex .agents .opencode .grok agent-docs; do
+  check "uninstall removed $d" bash -c "! test -e '$all/$d'"
+done
+check "uninstall keeps filled AGENTS.md" test -f "$all/AGENTS.md"
+check "uninstall keeps CLAUDE.md while AGENTS.md stays" test -f "$all/CLAUDE.md"
+
+echo "Targets: codex only"
+cx="$tmp/ws-codex"
+new_ws "$cx" "codex"
+out="$("$kit/bin/install.sh" --apply --user-settings 2>&1)"; rc=$?
+check "apply exits 0" test "$rc" -eq 0
+check "--user-settings skipped without claude" contains "only applies to Claude Code" "$out"
+check_not "no .claude dir" test -e "$cx/.claude"
+check_not "no CLAUDE.md" test -e "$cx/CLAUDE.md"
+check_not "no opencode or grok files" bash -c "test -e '$cx/.opencode' || test -e '$cx/.grok'"
+check "codex files present" test -f "$cx/.codex/agents/implementer.toml"
+check "AGENTS.md has memory section without Claude note" bash -c "grep -q 'agent-docs/memory/MEMORY.md' '$cx/AGENTS.md' && ! grep -q 'Claude Code also keeps' '$cx/AGENTS.md'"
+check_not "no Claude memory for codex-only" test -e "$HOME/.claude/projects/$(printf '%s' "$cx" | sed 's/[^A-Za-z0-9]/-/g')"
+fill "$cx"
+check "doctor OK for codex only" "$kit/bin/doctor.sh"
+
+echo "Targets: switching"
+sed -i 's#^AGENT_TARGETS=.*#AGENT_TARGETS="claude"#' "$kit/workflow.env"
+out="$("$kit/bin/uninstall.sh" --apply 2>&1)"
+check "uninstall with claude config still removes codex files" bash -c "! test -e '$cx/.codex' && ! test -e '$cx/.agents'"
+check "uninstall removed portable memory" bash -c "! test -e '$cx/agent-docs/memory'"
+check "uninstall keeps workflow.env that no longer matches the kit" contains "KEEP    $cx/agent-docs/workflow.env" "$out"
+op="$tmp/ws-opencode"
+new_ws "$op" "opencode,grok"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+out="$("$kit/bin/uninstall.sh" --apply 2>&1)"
+check "untouched non-claude AGENTS.md removed" bash -c "! test -e '$op/AGENTS.md'"
+check "workspace root itself kept" test -d "$op"
+
 echo
 echo "passed: $pass, failed: $fail"
 (( fail == 0 ))

@@ -1,6 +1,11 @@
 ---
 name: explain-the-number
 description: Checklist before measuring, trusting, reporting or acting on a number in the {{WORKSPACE_NAME}} workspace (speedup, latency, APM p95, test pass/fail counts, coverage %, A/B parity rate, data agreement %). Use whenever a reply or {{CHANGE_REQUEST}} will state a measured figure or a before/after comparison.
+license: MIT
+compatibility: No special tools needed. A checklist for the prime-directive-workflow kit; any agent that reads Agent Skills can use it.
+metadata:
+  author: dcbert
+  version: "1.0"
 ---
 
 # Explain the number

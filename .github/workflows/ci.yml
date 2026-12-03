@@ -19,7 +19,14 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck >/dev/null
           shellcheck -S style bin/*.sh hooks/* lib/lib.sh scripts/*.sh tests/*.sh
+      - name: Install the Agent Skills validator
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sr"
+          "$RUNNER_TEMP/sr/bin/pip" install --quiet skills-ref==0.1.1
+          echo "SKILLS_REF_BIN=$RUNNER_TEMP/sr/bin/agentskills" >>"$GITHUB_ENV"
       - name: End-to-end test
+        env:
+          REQUIRE_SKILLS_VALIDATOR: "1"
         run: tests/e2e.sh
 
   agents-load:
@@ -34,6 +41,12 @@ jobs:
       # Residual risk: the installer downloads the Grok binary itself and does no checksum check
       # of its own that we could verify here. Only the version and the installer script are pinned.
       GROK_INSTALLER_SHA256: 0ce70941f83562045594be1c467cfe2f1454eb9c0d93c662b1942384ffa6d906
+      # Hermes Agent: the installer is checked against a pinned sha256 (reviewed on 2026-12-03) and
+      # installs one exact commit, the v0.23.6 release. If Nous Research changes install.sh this
+      # job fails on purpose: read the new script, then update the hash.
+      HERMES_VERSION: v0.23.6
+      HERMES_COMMIT: a6d60eda2aa6d0bf59189a79647ca8e35600a141
+      HERMES_INSTALLER_SHA256: 8d965a522cc93defb2690c3928591fb0a2a8b85e8ed727efe385cf868a89068a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -47,6 +60,9 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/grok-install.sh" https://x.ai/cli/install.sh
           echo "${GROK_INSTALLER_SHA256}  $RUNNER_TEMP/grok-install.sh" | sha256sum -c -
           bash "$RUNNER_TEMP/grok-install.sh" "${GROK_VERSION}"
+          curl -fsSL -o "$RUNNER_TEMP/hermes-install.sh" https://hermes-agent.nousresearch.com/install.sh
+          echo "${HERMES_INSTALLER_SHA256}  $RUNNER_TEMP/hermes-install.sh" | sha256sum -c -
+          bash "$RUNNER_TEMP/hermes-install.sh" --non-interactive --skip-browser --skip-computer-use --commit "${HERMES_COMMIT}"
           echo "$HOME/.local/bin" >>"$GITHUB_PATH"
       - name: Load generated files in each agent
         env:

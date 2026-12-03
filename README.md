@@ -6,7 +6,7 @@
 
 <p align="center"><strong>Your coding agent's prime directive.</strong></p>
 
-<p align="center">AGENTS.md, subagents, skills and a commit hook for Claude Code, Codex, opencode and Grok Build, in multi-repo workspaces.</p>
+<p align="center">AGENTS.md, subagents, skills and a commit hook for Claude Code, Codex, opencode, Grok Build and Hermes Agent, in multi-repo workspaces.</p>
 
 <p align="center">
   <a href="https://github.com/dcbert/prime-directive-workflow/actions/workflows/ci.yml"><img src="https://github.com/dcbert/prime-directive-workflow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -16,7 +16,7 @@
 
 > **Your coding agent forgets the rules by Tuesday.** This kit turns them into files, hooks and scripts that stick. Drop it into a multi-repo workspace and the agent opens one branch per ticket, writes commits the hook accepts, checks against the real system, hands review to an independent subagent, and remembers what you taught it. Boldly going to production is fine. Doing it without a ticket, a branch and a review is not.
 
-Works with **Claude Code, OpenAI Codex CLI, opencode and Grok Build**. Pick any mix with one setting; each agent gets the same rules, skills and subagents in its own native format. Details in [Agent support](#agent-support).
+Works with **Claude Code, OpenAI Codex CLI, opencode, Grok Build and Hermes Agent**. Pick any mix with one setting; each agent gets the same rules, skills and subagents in its own native format. Details in [Agent support](#agent-support).
 
 ## Why
 
@@ -31,8 +31,8 @@ It is opinionated. It is my way of working with an agent in a workspace of sever
 | Installed to | For | What it does |
 |---|---|---|
 | `AGENTS.md` | all agents | Workspace rules: repo map, where to edit what, git and ticket conventions, testing habits, reply style |
-| Subagents | per agent | `implementer` (scoped change in one repo), `repo-scout` (inspection-only cross-repo search), `reviewer` (independent review). In `.claude/agents/`, `.codex/agents/*.toml`, `.opencode/agents/` or `.grok/agents/` |
-| Skills | per agent | `ticket` (tracker to merge request), `mr-babysit` (drive a PR/MR to green), `explain-the-number` (checklist before stating a figure), `worktree-cleanup`. In `.claude/skills/`, `.agents/skills/` (Codex), `.opencode/skills/` or `.grok/skills/` |
+| Subagents | per agent | `implementer` (scoped change in one repo), `repo-scout` (inspection-only cross-repo search), `reviewer` (independent review). In `.claude/agents/`, `.codex/agents/*.toml`, `.opencode/agents/` or `.grok/agents/`. Hermes has no agent files: the three roles become skills that call its `delegate_task` tool |
+| Skills | per agent | `ticket` (tracker to merge request), `mr-babysit` (drive a PR/MR to green), `explain-the-number` (checklist before stating a figure), `worktree-cleanup`. In `.claude/skills/`, `.agents/skills/` (Codex), `.opencode/skills/`, `.grok/skills/` or `.hermes/skills/` |
 | `agent-docs/` | all agents | `commit-msg` hook, `mr-status.sh` (GitHub or GitLab), `worktree-audit.sh`, and the config the scripts read |
 | each repo you list | all agents | The hook, symlinked, and `branch.autoSetupMerge=false` so a new branch never tracks `origin/main` by accident |
 | Memory seeds | per agent | Eleven feedback memories with the habits behind the workflow, written only if missing. In Claude Code's project memory folder; in `agent-docs/memory/` for the others |
@@ -49,7 +49,7 @@ git clone https://github.com/dcbert/prime-directive-workflow
 cd prime-directive-workflow
 ```
 
-**Let the agent do it.** Open your agent (Claude Code, Codex, opencode, Grok Build) in the folder that holds your repos and say:
+**Let the agent do it.** Open your agent (Claude Code, Codex, opencode, Grok Build, Hermes Agent) in the folder that holds your repos and say:
 
 > Read `<path to prime-directive-workflow>/docs/BOOTSTRAP.md` and set up this workspace.
 
@@ -88,21 +88,23 @@ backend #41  CLEAN  feat(GH-12): add thing
 ## Agent support
 
 ```bash
-AGENT_TARGETS="claude,codex,opencode,grok"   # in workflow.env; any subset, default claude
+AGENT_TARGETS="claude,codex,opencode,grok,hermes"   # in workflow.env; any subset, default claude
 ```
 
-| | Claude Code | Codex CLI | opencode | Grok Build |
-|---|---|---|---|---|
-| `AGENTS.md` rules | ✅ via `CLAUDE.md` | ✅ native | ✅ native | ✅ native |
-| Skills | ✅ `.claude/skills` | ✅ `.agents/skills` | ✅ `.opencode/skills` | ✅ `.grok/skills` |
-| Subagents | ✅ `.claude/agents` | ✅ `.codex/agents/*.toml` (trusted project only) | ✅ `.opencode/agents` | ✅ `.grok/agents` |
-| Scout/reviewer without edit tools | ✅ no Edit/Write in `tools:`. Bash can still write | ⚠️ instruction only: Codex cannot restrict a custom agent | ✅ `edit: deny`. Bash can still write | ⚠️ `tools:` list kept (with Bash), mapping unverified |
-| Per-agent model | ✅ | ➖ inherits parent | ➖ inherits parent | ➖ inherits parent |
-| Memory seeds | ✅ native memory folder | ⚠️ `agent-docs/memory/` + pointer in `AGENTS.md` | ⚠️ same | ⚠️ same |
-| Commit-msg hook | ✅ | ✅ | ✅ | ✅ |
-| Verified in the real CLI | not in CI | ✅ 0.173.0 | ✅ 1.19.6 | ✅ 1.0.100 |
+| | Claude Code | Codex CLI | opencode | Grok Build | Hermes Agent |
+|---|---|---|---|---|---|
+| `AGENTS.md` rules | ✅ via `CLAUDE.md` | ✅ native | ✅ native | ✅ native | ✅ native (blocked while an `AGENT:FILL` comment is left in) |
+| Skills | ✅ `.claude/skills` | ✅ `.agents/skills` | ✅ `.opencode/skills` | ✅ `.grok/skills` | ⚠️ `.hermes/skills`, only for a trusted git checkout or after one line in `~/.hermes/config.yaml` |
+| Subagents | ✅ `.claude/agents` | ✅ `.codex/agents/*.toml` (trusted project only) | ✅ `.opencode/agents` | ✅ `.grok/agents` | ⚠️ no agent files: roles are skills that call `delegate_task` |
+| Scout/reviewer without edit tools | ✅ no Edit/Write in `tools:`. Bash can still write | ⚠️ instruction only: Codex cannot restrict a custom agent | ✅ `edit: deny`. Bash can still write | ⚠️ `tools:` list kept (with Bash), mapping unverified | ⚠️ instruction only: children inherit all tools |
+| Per-agent model | ✅ | ➖ inherits parent | ➖ inherits parent | ➖ inherits parent | ➖ inherits parent |
+| Memory seeds | ✅ native memory folder | ⚠️ `agent-docs/memory/` + pointer in `AGENTS.md` | ⚠️ same | ⚠️ same | ⚠️ same |
+| Commit-msg hook | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Verified in the real CLI | not in CI | ✅ 0.173.0 | ✅ 1.19.6 | ✅ 1.0.100 | ✅ 0.23.6 (instructions and skills; not a model run) |
 
-✅ native, ⚠️ degraded with a fallback, ➖ dropped on purpose. "Verified" means `tests/agents-load.sh` runs the CLI's own introspection (`codex debug prompt-input`, `opencode debug skill/agent`, `grok inspect`) and finds every generated file. No model run, no login. Start the agent from the workspace root. Grok and Codex also want the folder trusted. The full matrix, with doc links, is in [docs/agents.md](docs/agents.md).
+✅ native, ⚠️ degraded with a fallback, ➖ dropped on purpose. "Verified" means `tests/agents-load.sh` runs the CLI's own introspection (`codex debug prompt-input`, `opencode debug skill/agent`, `grok inspect`, `hermes skills list` and `hermes prompt-size`) and finds every generated file. No model run, no login. Start the agent from the workspace root. Grok and Codex also want the folder trusted; Hermes wants the skills folder trusted or listed in its config (the kit never edits `~/.hermes`). The full matrix, with doc links, is in [docs/agents.md](docs/agents.md).
+
+The skills are [agentskills.io](https://agentskills.io)-valid (`name`, `description`, `license`, `compatibility`, `metadata`; checked with the reference validator `skills-ref` in CI). They call `agent-docs/scripts/…`, so they work once the kit is installed in the workspace. Copied on their own into another project they still load, but the script steps need the kit.
 
 ## How it works
 
@@ -114,7 +116,7 @@ flowchart LR
     build --> install["bin/install.sh<br/>dry run first"]
     seeds["memory-seeds/"] --> install
     hooks["hooks/ + scripts/ + lib/"] --> install
-    install --> ws["workspace<br/>AGENTS.md, agent-docs/,<br/>.claude/ .codex/ .agents/ .opencode/ .grok/"]
+    install --> ws["workspace<br/>AGENTS.md, agent-docs/,<br/>.claude/ .codex/ .agents/ .opencode/ .grok/ .hermes/"]
     install --> repos["each repo<br/>commit-msg hook"]
     install --> mem["memory seeds<br/>Claude memory folder or agent-docs/memory"]
     ws --> agent(("agent"))
@@ -165,7 +167,7 @@ It is **not** a sandbox, an agent framework or a CI replacement, and it does not
 - Optional: `gh` for GitHub or `glab` for GitLab (only `mr-status.sh` needs them)
 - GNU-style `readlink -f`: Linux, or macOS 12.3 or newer
 - Tested in CI on Ubuntu. macOS is untested; Windows works through WSL, untested
-- At least one agent: Claude Code, OpenAI Codex CLI, opencode or Grok Build. `doctor.sh` warns if the CLI for a target is not on PATH, and installs the files anyway
+- At least one agent: Claude Code, OpenAI Codex CLI, opencode, Grok Build or Hermes Agent. `doctor.sh` warns if the CLI for a target is not on PATH, and installs the files anyway
 - Claude Code memory: the folder name is derived from the workspace path the way Claude Code does it today. That is observed behaviour, not a documented interface, and may drift; `doctor.sh` warns if the folder is not where it expects
 
 ## Layout

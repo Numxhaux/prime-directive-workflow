@@ -4,7 +4,7 @@
 #   build/workspace/   every file install.sh places under WORKSPACE_ROOT, at its final path,
 #                      converted to each agent's native format (see docs/agents.md)
 #
-# Usage: bin/render.sh [--targets claude,codex,opencode,grok] [--help]
+# Usage: bin/render.sh [--targets claude,codex,opencode,grok,hermes] [--help]
 #   --targets   override AGENT_TARGETS for this run (uninstall.sh uses it to see every target)
 set -euo pipefail
 kit="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
@@ -86,13 +86,37 @@ q() { jq -Rn --arg s "$1" '$s'; }
 
 copy() { mkdir -p "$(dirname "$2")"; cp "$1" "$2"; }
 
-# skill_portable <src SKILL.md> <dst>: frontmatter reduced to quoted name + description,
-# the two fields the Agent Skills format requires and every target reads.
+# fm_metadata <file>: the `key: value` lines indented under `metadata:` in the frontmatter, one per
+# line as `key<TAB>value` (quotes stripped). The Agent Skills format allows string values only.
+fm_metadata() {
+  awk '
+    NR == 1 && $0 != "---" { exit }
+    NR > 1 && $0 == "---" { exit }
+    $0 == "metadata:" { m = 1; next }
+    m && /^  [A-Za-z0-9_.-]+: / { sub(/^  /, ""); i = index($0, ": "); print substr($0, 1, i - 1) "\t" substr($0, i + 2); next }
+    m { m = 0 }
+  ' "$1" | sed -E 's/\t"(.*)"$/\t\1/'
+}
+
+# skill_portable <src SKILL.md> <dst>: frontmatter rewritten with quoted values: name and description
+# (required, read by every target), plus license, compatibility and metadata when the template has them.
 skill_portable() {
-  local name desc
+  local name desc lic compat k v meta
   name="$(fm_get "$1" name)"; desc="$(fm_get "$1" description)"
+  lic="$(fm_get "$1" license)"; compat="$(fm_get "$1" compatibility)"
+  meta="$(fm_metadata "$1")"
   mkdir -p "$(dirname "$2")"
-  { printf -- '---\nname: %s\ndescription: %s\n---\n' "$(q "$name")" "$(q "$desc")"; body "$1"; } >"$2"
+  {
+    printf -- '---\nname: %s\ndescription: %s\n' "$(q "$name")" "$(q "$desc")"
+    if [[ -n "$lic" ]]; then printf 'license: %s\n' "$(q "$lic")"; fi
+    if [[ -n "$compat" ]]; then printf 'compatibility: %s\n' "$(q "$compat")"; fi
+    if [[ -n "$meta" ]]; then
+      printf 'metadata:\n'
+      while IFS=$'\t' read -r k v; do printf '  %s: %s\n' "$k" "$(q "$v")"; done <<<"$meta"
+    fi
+    printf -- '---\n'
+    body "$1"
+  } >"$2"
 }
 
 # copy_skill_dir <src dir> <dst dir>: SKILL.md converted, other files copied as they are.
@@ -110,6 +134,44 @@ no_edit_tools() {
   local tools
   tools="$(fm_get "$1" tools)"
   [[ -n "$tools" && ! "$tools" =~ (^|[ ,])(Edit|Write|MultiEdit|NotebookEdit)([ ,]|$) ]]
+}
+
+# hermes_role_skill <agent file> <dst SKILL.md>: a subagent role as a Hermes skill. Hermes has no
+# per-agent definition files; a role runs through its `delegate_task` tool, so the skill tells the
+# main agent how to call it and carries the role brief to pass as the child's `context`.
+# shellcheck disable=SC2016  # the backticks in the generated markdown are literal
+hermes_role_skill() {
+  local f="$1" dst="$2" name desc pass limits
+  name="$(fm_get "$f" name)"; desc="$(fm_get "$f" description)"
+  case "$name" in
+    implementer) pass="the repo, the files, the exact behaviour wanted and the test command" ;;
+    repo-scout) pass="the identifier(s) to find and the repos to search (all of them unless told otherwise)" ;;
+    reviewer) pass="the repo and the branch or diff range to review, and the ticket. Not your own conclusions: the point is an independent view" ;;
+    *) pass="everything the task needs" ;;
+  esac
+  limits="- The child inherits your toolsets. Hermes cannot restrict one role to fewer tools, and \`delegate_task\` has no per-call model or toolset choice."
+  if no_edit_tools "$f"; then
+    limits+=$'\n'"- \"Inspection only\" is an instruction in the brief, not a sandbox: the child can still write files."
+  fi
+  limits+=$'\n'"- Children share your working directory, so two children that edit the same repo can collide. Give edits to one child at a time, or turn on \`delegation.worktree_isolation\` in your Hermes config."
+  limits+=$'\n'"- Children cannot use \`memory\`, \`clarify\` or \`send_message\`. Ask the user yourself, and save lessons yourself."
+  mkdir -p "$(dirname "$dst")"
+  {
+    printf -- '---\nname: %s\ndescription: %s\n' "$(q "$name")" "$(q "Delegate to the $name role with delegate_task. $desc")"
+    printf 'license: "MIT"\ncompatibility: %s\nmetadata:\n  author: "dcbert"\n  version: "1.0"\n---\n' \
+      "$(q "Hermes Agent (needs its delegate_task tool). Needs git and bash. Expects the prime-directive-workflow kit to be installed in the workspace.")"
+    printf '\n# %s (delegated)\n\n' "$name"
+    printf 'Hermes Agent has no per-role agent files, so this role runs as a child of `delegate_task`. This skill is the brief: pass it, with the facts below, in the child'"'"'s `context`.\n\n'
+    printf '## How to run it\n\n'
+    printf '1. The child starts with an empty conversation and knows only what you pass. Pass %s.\n' "$pass"
+    printf '2. Start Hermes in the workspace root (`%s`): a child then also loads the workspace `AGENTS.md`. From inside one repo it gets that repo'"'"'s context files instead.\n' "$WORKSPACE_ROOT"
+    printf '3. Call the tool with the brief below in `context`:\n\n'
+    printf '```\ndelegate_task(\n  goal="<one sentence: what to do and in which repo>",\n  context="""<the role brief below, verbatim>\n<repo path, branch, files, test command, ticket>"""\n)\n```\n\n'
+    printf '4. Only the child'"'"'s final summary comes back. Check a claim yourself before you repeat it.\n\n'
+    printf '## Role brief (paste into `context`)\n\n'
+    body "$f" | sed '/./,$!d'
+    printf '\n## Limits on Hermes\n\n%s\n' "$limits"
+  } >"$dst"
 }
 
 # --- shared files ------------------------------------------------------------------------
@@ -175,6 +237,13 @@ for t in $(wf_targets); do
           body "$f"
         } >"$ws/.grok/agents/$name.md"
       done
+      ;;
+    hermes)
+      # Skills: .hermes/skills/<name>/SKILL.md, the folder Hermes reads as project skills (git
+      # checkout that was trusted with `hermes skills trust`) or through skills.external_dirs.
+      # Subagent roles become skills too: Hermes has no agent files, only the delegate_task tool.
+      for d in "$rendered"/skills/*/; do d="${d%/}"; copy_skill_dir "$d" "$ws/.hermes/skills/$(basename "$d")"; done
+      for f in "$rendered"/agents/*.md; do hermes_role_skill "$f" "$ws/.hermes/skills/$(fm_get "$f" name)/SKILL.md"; done
       ;;
   esac
 done

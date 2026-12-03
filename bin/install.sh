@@ -125,6 +125,20 @@ if (( user_settings )); then
   fi
 fi
 
+if wf_has_target hermes; then
+  echo
+  echo "Hermes Agent: the kit never edits your ~/.hermes config. Skills are in $ws/.hermes/skills."
+  echo "  Start hermes from $ws (it reads AGENTS.md from the working directory)."
+  echo "  Hermes loads project skills only from a git checkout you trusted: if $ws is one, run"
+  echo "    hermes skills trust $ws"
+  echo "  Otherwise (the usual case: the workspace folder is not a repo) add this to ~/.hermes/config.yaml yourself:"
+  echo "    skills:"
+  echo "      external_dirs:"
+  echo "        - $ws/.hermes/skills"
+  echo "  Hermes refuses an AGENTS.md that still has an AGENT:FILL comment with words like \"system\" in it,"
+  echo "  so fill the blocks (docs/BOOTSTRAP.md step 5) before the first Hermes session."
+fi
+
 echo
 if (( ${#new_files[@]} )); then
   echo "Merge these by hand or let the agent do it (docs/BOOTSTRAP.md step 5):"

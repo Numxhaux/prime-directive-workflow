@@ -1,6 +1,11 @@
 ---
 name: mr-babysit
 description: Drive {{CHANGE_REQUEST}}s in the {{WORKSPACE_NAME}} workspace to merge-ready (pipeline green, threads resolved, no conflicts). Use for "check on {{CHANGE_REQUEST}} n", "babysit", "get it green", "anything outstanding on my {{CHANGE_REQUEST}}s", or right after opening one.
+license: MIT
+compatibility: Needs git and bash, plus gh (GitHub) or glab (GitLab) and jq for agent-docs/scripts/mr-status.sh. Expects the prime-directive-workflow kit to be installed in the workspace (agent-docs/).
+metadata:
+  author: dcbert
+  version: "1.0"
 ---
 
 # {{CHANGE_REQUEST}} babysit

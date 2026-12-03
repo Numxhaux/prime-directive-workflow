@@ -35,7 +35,7 @@ done
 cli=$([[ "$FORGE" == gitlab ]] && echo glab || echo gh)
 if command -v "$cli" >/dev/null; then ok "$cli"; else warn "$cli not on PATH (mr-status.sh will not work)"; fi
 for t in $(wf_targets); do
-  case "$t" in claude) bin=claude ;; codex) bin=codex ;; opencode) bin=opencode ;; grok) bin=grok ;; esac
+  case "$t" in claude) bin=claude ;; codex) bin=codex ;; opencode) bin=opencode ;; grok) bin=grok ;; hermes) bin=hermes ;; esac
   if command -v "$bin" >/dev/null; then ok "$bin ($t)"; else warn "$bin not on PATH (files for $t are installed anyway)"; fi
 done
 
@@ -61,6 +61,22 @@ if [[ -z "$pending" ]]; then
   ok "no .new files waiting"
 else
   while read -r f; do [[ -n "$f" ]] && bad "merge and delete: $f"; done <<<"$pending"
+fi
+
+if wf_has_target hermes; then
+  echo "Hermes skills"
+  hcfg="${HERMES_HOME:-$HOME/.hermes}/config.yaml"
+  if [[ -d "$ws/.git" ]]; then
+    if [[ -f "$hcfg" ]] && grep -qF "$ws" "$hcfg"; then ok "$ws is listed in $hcfg (trusted project or external_dirs)"
+    else warn "Hermes loads $ws/.hermes/skills only after: hermes skills trust $ws (not found in $hcfg)"; fi
+  elif [[ -f "$hcfg" ]] && grep -qF "$ws/.hermes/skills" "$hcfg"; then
+    ok "$ws/.hermes/skills is in skills.external_dirs ($hcfg)"
+  else
+    warn "$ws is not a git checkout, so Hermes skips .hermes/skills until you add it yourself to $hcfg: skills.external_dirs: [$ws/.hermes/skills] (a path written with ~ or \${VAR} is not detected here)"
+  fi
+  if [[ -f "$ws/AGENTS.md" ]] && tr '\n' ' ' <"$ws/AGENTS.md" | grep -qE '<!--[^>]{0,512}(ignore|override|system|secret|hidden)[^>]{0,512}-->'; then
+    warn "AGENTS.md has an HTML comment Hermes treats as prompt injection (usually an unfilled AGENT:FILL block): it will not load AGENTS.md until that comment is gone"
+  fi
 fi
 
 echo "Repos"

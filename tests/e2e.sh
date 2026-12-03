@@ -219,9 +219,9 @@ sed -i '/^AGENT_TARGETS=/d' "$kit/workflow.env"
 out="$("$kit/bin/render.sh" 2>&1)"
 check "missing AGENT_TARGETS defaults to claude" contains "targets: claude)" "$out"
 
-echo "Targets: all four"
+echo "Targets: all five"
 all="$tmp/ws-all"
-new_ws "$all" "claude,codex,opencode,grok"
+new_ws "$all" "claude,codex,opencode,grok,hermes"
 out="$("$kit/bin/install.sh" 2>&1)"; rc=$?
 check "dry run exits 0" test "$rc" -eq 0
 check_not "dry run writes nothing" test -e "$all/AGENTS.md"
@@ -250,11 +250,51 @@ check "codex repo-scout told it is inspection-only" grep -q 'Inspection-only rol
 check "grok reviewer keeps its tool list" grep -qx 'tools: Read, Grep, Glob, Bash' "$all/.grok/agents/reviewer.md"
 check "codex TOML parses" bash -c "command -v python3 >/dev/null || exit 0; python3 -c 'import sys,tomllib; [tomllib.load(open(f,\"rb\")) for f in sys.argv[1:]]' '$all'/.codex/agents/*.toml"
 check "CLAUDE.md written with claude in targets" test -f "$all/CLAUDE.md"
+# Agent Skills validator (https://agentskills.io): every rendered skill, for every target.
+# Looks for `agentskills` (pip install skills-ref) on PATH, in $SKILLS_REF_BIN, or in the /tmp/sr venv.
+# Skipped when it is not installed, unless REQUIRE_SKILLS_VALIDATOR=1 (CI sets it).
+skills_validator="${SKILLS_REF_BIN:-$(command -v agentskills || true)}"
+[[ -x "$skills_validator" ]] || skills_validator=/tmp/sr/bin/agentskills
+if [[ -x "$skills_validator" ]]; then
+  for root in .claude .agents .opencode .grok .hermes; do
+    for sk in "${skills[@]}"; do
+      check "agentskills validate $root/skills/$sk" "$skills_validator" validate "$all/$root/skills/$sk"
+    done
+  done
+  for a in "${agents[@]}"; do
+    check "agentskills validate .hermes/skills/$a (role skill)" "$skills_validator" validate "$all/.hermes/skills/$a"
+  done
+  mkdir -p "$tmp/badskill/bad"
+  printf -- '---\nname: bad\ndescription: x\ncompatibility: %s\n---\n' "$(printf 'x%.0s' $(seq 1 501))" >"$tmp/badskill/bad/SKILL.md"
+  check_not "the validator does reject a 501-character compatibility" "$skills_validator" validate "$tmp/badskill/bad"
+elif [[ "${REQUIRE_SKILLS_VALIDATOR:-0}" == 1 ]]; then
+  fail=$((fail + 1)); echo "  FAIL  agentskills validator not installed (pip install skills-ref)"
+else
+  echo "  skip  agentskills validator not installed (pip install skills-ref)"
+fi
+check "skill templates carry license, compatibility and metadata" bash -c "for f in '$kit'/templates/skills/*/SKILL.md; do grep -q '^license: MIT' \$f && grep -q '^compatibility: ' \$f && grep -q '^metadata:' \$f || exit 1; done"
+check "codex skill keeps the new fields, quoted" grep -qx 'license: "MIT"' "$all/.agents/skills/ticket/SKILL.md"
+check "codex skill keeps metadata as strings" grep -qx '  version: "1.0"' "$all/.agents/skills/ticket/SKILL.md"
+check "compatibility is at most 500 characters" bash -c "for f in '$kit'/templates/skills/*/SKILL.md; do awk '/^compatibility: /{ if (length(\$0) - 15 > 500) exit 1 }' \$f || exit 1; done"
 check "portable memory seeded" test -f "$all/agent-docs/memory/feedback_no_coauthor_trailer.md"
 check "portable memory index" grep -q 'Destructive commands' "$all/agent-docs/memory/MEMORY.md"
 check "AGENTS.md points at portable memory" grep -q 'agent-docs/memory/MEMORY.md' "$all/AGENTS.md"
 check "AGENTS.md mentions Claude memory copy" grep -q 'Claude Code also keeps' "$all/AGENTS.md"
 check "claude memory seeded too" test -f "$HOME/.claude/projects/$(printf '%s' "$all" | sed 's/[^A-Za-z0-9]/-/g')/memory/MEMORY.md"
+for sk in "${skills[@]}" "${agents[@]}"; do
+  check "hermes skill $sk" test -f "$all/.hermes/skills/$sk/SKILL.md"
+done
+check "hermes target adds no agent definition files" bash -c "! test -e '$all/.hermes/agents' && ! test -e '$all/.hermes.md'"
+check "hermes skill keeps the new fields, quoted" grep -qx 'license: "MIT"' "$all/.hermes/skills/ticket/SKILL.md"
+check "hermes role skill tells the agent to call delegate_task" grep -q 'delegate_task(' "$all/.hermes/skills/reviewer/SKILL.md"
+check "hermes role skill carries the role brief" grep -q 'You are an independent reviewer' "$all/.hermes/skills/reviewer/SKILL.md"
+check "hermes skills have placeholders resolved" bash -c "! grep -rq '{{' '$all/.hermes'"
+check "hermes reviewer says inspection-only is not a sandbox" grep -q 'not a sandbox' "$all/.hermes/skills/reviewer/SKILL.md"
+check "hermes implementer is not described as inspection-only" bash -c "! grep -q 'not a sandbox' '$all/.hermes/skills/implementer/SKILL.md'"
+check "hermes role skill description starts with the delegation hint" grep -q '^description: "Delegate to the repo-scout role' "$all/.hermes/skills/repo-scout/SKILL.md"
+check_not "the kit does not create ~/.hermes" test -e "$HOME/.hermes"
+check "AGENTS.md is shared, not copied for hermes" bash -c "! test -e '$all/.hermes/AGENTS.md' && test -f '$all/AGENTS.md'"
+
 out="$("$kit/bin/install.sh" --apply 2>&1)"
 check "second apply has no DIFFERS" lacks "DIFFERS" "$out"
 check "second apply creates nothing" lacks "  create " "$out"
@@ -273,11 +313,60 @@ check_not "doctor fails on a missing opencode agent" "$kit/bin/doctor.sh"
 "$kit/bin/install.sh" --apply >/dev/null 2>&1
 out="$("$kit/bin/uninstall.sh" --apply 2>&1)"; rc=$?
 check "uninstall exits 0" test "$rc" -eq 0
-for d in .codex .agents .opencode .grok agent-docs; do
+for d in .codex .agents .opencode .grok .hermes agent-docs; do
   check "uninstall removed $d" bash -c "! test -e '$all/$d'"
 done
 check "uninstall keeps filled AGENTS.md" test -f "$all/AGENTS.md"
 check "uninstall keeps CLAUDE.md while AGENTS.md stays" test -f "$all/CLAUDE.md"
+
+echo "Targets: hermes"
+hw="$tmp/ws-hermes"
+new_ws "$hw" "hermes"
+out="$("$kit/bin/install.sh" --apply --user-settings 2>&1)"; rc=$?
+check "hermes-only apply exits 0" test "$rc" -eq 0
+check "hermes-only install prints the external_dirs line" contains "        - $hw/.hermes/skills" "$out"
+check "hermes-only install says it never edits ~/.hermes" contains "never edits your ~/.hermes config" "$out"
+check "hermes-only install mentions hermes skills trust" contains "hermes skills trust $hw" "$out"
+check "hermes-only install warns about AGENT:FILL comments" contains "AGENT:FILL comment" "$out"
+check "--user-settings stays Claude-only" contains "only applies to Claude Code" "$out"
+check_not "hermes-only: no .claude, CLAUDE.md, .agents, .codex, .opencode, .grok" bash -c "cd '$hw' && test -e .claude -o -e CLAUDE.md -o -e .agents -o -e .codex -o -e .opencode -o -e .grok"
+check_not "hermes-only: still no ~/.hermes" test -e "$HOME/.hermes"
+check "hermes-only: portable memory seeded" test -f "$hw/agent-docs/memory/MEMORY.md"
+check "hermes-only: AGENTS.md has no Claude note" bash -c "grep -q 'agent-docs/memory/MEMORY.md' '$hw/AGENTS.md' && ! grep -q 'Claude Code also keeps' '$hw/AGENTS.md'"
+out="$("$kit/bin/doctor.sh" 2>&1)"; rc=$?
+check "doctor fails while AGENT:FILL is unfilled" test "$rc" -ne 0
+check "doctor warns that Hermes would block AGENTS.md" contains "HTML comment Hermes treats as prompt injection" "$out"
+fill "$hw"
+out="$("$kit/bin/doctor.sh" 2>&1)"; rc=$?
+check "doctor OK for hermes only (warnings allowed)" test "$rc" -eq 0
+check "doctor warns about external_dirs for a non-git workspace" contains "skills.external_dirs: [$hw/.hermes/skills]" "$out"
+mkdir -p "$tmp/hermes-home"
+printf 'skills:\n  external_dirs:\n    - %s/.hermes/skills\n' "$hw" >"$tmp/hermes-home/config.yaml"
+out="$(HERMES_HOME="$tmp/hermes-home" "$kit/bin/doctor.sh" 2>&1)"
+check "doctor is happy once external_dirs lists the folder" contains "ok    $hw/.hermes/skills is in skills.external_dirs" "$out"
+check_not "no external_dirs warning then" contains "skips .hermes/skills" "$out"
+git init -q "$hw"
+out="$("$kit/bin/doctor.sh" 2>&1)"
+check "doctor says to trust a git workspace" contains "hermes skills trust $hw" "$out"
+rm -rf "$hw/.git"
+out="$("$kit/bin/uninstall.sh" --apply 2>&1)"; rc=$?
+check "hermes uninstall exits 0" test "$rc" -eq 0
+check "hermes uninstall removed .hermes" bash -c "! test -e '$hw/.hermes'"
+check "hermes uninstall removed agent-docs" bash -c "! test -e '$hw/agent-docs'"
+check "hermes uninstall keeps the filled AGENTS.md" test -f "$hw/AGENTS.md"
+new_ws "$hw" "hermes"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+echo "tuned" >>"$hw/.hermes/skills/ticket/SKILL.md"
+out="$("$kit/bin/uninstall.sh" --apply 2>&1)"
+check "uninstall keeps an edited hermes skill" contains "KEEP    $hw/.hermes/skills/ticket/SKILL.md (modified)" "$out"
+check "uninstall removed the untouched hermes skills" bash -c "! test -e '$hw/.hermes/skills/reviewer'"
+
+echo "Claude-only render is unaffected by the hermes target"
+new_ws "$tmp/ws-conly" "claude"
+"$kit/bin/render.sh" >/dev/null
+check "claude-only render has no .hermes" bash -c "! test -e '$kit/build/workspace/.hermes'"
+check "claude-only AGENTS.md has no memory section" bash -c "! grep -q '## Memory' '$kit/build/workspace/AGENTS.md'"
+check "claude-only render writes only .claude and shared files" bash -c "cd '$kit/build/workspace' && [ -z \"\$(ls -A | grep -vxE '\.claude|AGENTS\.md|agent-docs')\" ]"
 
 echo "Targets: codex only"
 cx="$tmp/ws-codex"

@@ -11,7 +11,7 @@ Bug reports, fixes and sharp opinions are welcome. This is a small bash-and-mark
    tests/e2e.sh
    ```
    `tests/e2e.sh` installs the kit into a scratch workspace with a fake `$HOME`, so it never touches your real `~/.claude`.
-   If you have `grok`, `codex` or `opencode` installed, also run `tests/agents-load.sh`: it checks that each CLI really discovers the generated files (CI runs it with pinned versions of all three).
+   If you have `grok`, `codex`, `opencode` or `hermes` installed, also run `tests/agents-load.sh`: it checks that each CLI really discovers the generated files (CI runs it with pinned versions of all four). Hermes is installed with its own installer into a scratch `HOME`, e.g. `HOME=$PWD/h bash install.sh --non-interactive --skip-browser --skip-computer-use --commit <sha>`; the test uses a temporary `HERMES_HOME`, never `~/.hermes`. Skills are also checked with `skills-ref` (`pip install skills-ref` in a venv; `tests/e2e.sh` looks for `agentskills` on PATH, in `$SKILLS_REF_BIN` or in `/tmp/sr`).
 3. **Add a test** for behaviour you change. The e2e script is plain bash with a `check` helper; copy a neighbouring line.
 
 ## Ground rules

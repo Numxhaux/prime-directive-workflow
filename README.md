@@ -70,7 +70,7 @@ commit-msg: subject does not match the format
 $ git commit -m "feat(GH-12): add thing"
 [feature/GH-12 3f2a1c9] feat(GH-12): add thing
 
-$ agent-docs/scripts/mr-status.sh mine
+$ agent-docs/scripts/mr-status.sh mine          # sample output, hash and numbers made up
 backend #41  CLEAN  feat(GH-12): add thing
 ```
 

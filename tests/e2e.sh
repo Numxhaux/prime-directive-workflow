@@ -136,6 +136,15 @@ check_not "Co-Authored-By still rejected on a merge subject" hook_try backend fe
 check_not "chained previous hook can still reject" hook_try hooked main 'docs: fine'
 check "chained previous hook ran" bash -c "printf 'docs: fine\n' >'$tmp/msg'; cd '$ws/hooked' && .git/hooks/commit-msg '$tmp/msg' 2>&1 | grep -q previous-hook-ran"
 check_not "chain is not reached when ours rejects" bash -c "printf 'Bad.\n' >'$tmp/msg'; cd '$ws/hooked' && .git/hooks/commit-msg '$tmp/msg' 2>&1 | grep -q previous-hook-ran"
+check "accepts leading blank lines before a valid subject" hook_try backend feature/GH-12 $'\n\n  \nfeat(GH-12): add thing'
+check "accepts leading comment lines before a valid subject" hook_try backend feature/GH-12 $'# Please enter\n\nfeat(GH-12): add thing'
+check_not "rejects an empty message" hook_try backend feature/GH-12 $'\n\n# only comments'
+git -C "$ws/backend" config core.commentChar ';'
+check "core.commentChar ';' is skipped" hook_try backend feature/GH-12 $';note\n\nfeat(GH-12): add thing'
+check_not "with core.commentChar ';' a '#' line is the subject" hook_try backend feature/GH-12 $'# note\nfeat(GH-12): add thing'
+git -C "$ws/backend" config core.commentChar auto
+check "core.commentChar auto is treated as '#'" hook_try backend feature/GH-12 $'# note\nfeat(GH-12): add thing'
+git -C "$ws/backend" config --unset core.commentChar
 git -C "$ws/backend" switch -q main
 
 echo "Scripts"
@@ -459,6 +468,20 @@ git -C "$tmp/ws-intree/husky" config core.hooksPath "$tmp/outside-hooks"
 mkdir -p "$tmp/outside-hooks"
 "$kit/bin/install.sh" --apply >/dev/null 2>&1
 check "a repo-local hooksPath outside the working tree is still linked" test -L "$tmp/outside-hooks/commit-msg"
+
+echo "mr-status: gh api graphql arguments"
+mkdir -p "$tmp/stubbin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/gh.log"\necho "{}"\n' "$tmp" >"$tmp/stubbin/gh"
+chmod +x "$tmp/stubbin/gh"
+: >"$tmp/gh.log"
+PATH="$tmp/stubbin:$PATH" "$kit/scripts/mr-status.sh" my-org/web 7 >/dev/null 2>&1 || true
+graphql="$(grep '^api graphql' "$tmp/gh.log" || true)"
+check "mr-status calls gh api graphql" test -n "$graphql"
+check "owner is passed as a string (-f)" contains " -f owner=" " $graphql"
+check "name is passed as a string (-f)" contains " -f name=" " $graphql"
+check_not "owner is not type-converted (-F)" contains " -F owner=" " $graphql"
+check_not "name is not type-converted (-F)" contains " -F name=" " $graphql"
+check "number stays typed (-F n=7)" contains " -F n=7" " $graphql"
 
 echo "worktree-audit: verdicts"
 new_ws "$tmp/ws-wt" "claude"

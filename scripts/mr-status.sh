@@ -3,20 +3,19 @@
 # Usage: mr-status.sh <repo-alias|group/project> <number>
 #        mr-status.sh mine        (your open requests across the workspace repos)
 # Uses the CLI's own login (glab auth login / gh auth login); no token is read or stored here.
-#
-# [EXT] glab — GitLab CLI, used when FORGE=gitlab — https://gitlab.com/gitlab-org/cli · ⚠️ verify before production
-# [EXT] gh — GitHub CLI, used when FORGE=github — https://cli.github.com · ⚠️ verify before production
+# Needs glab (FORGE=gitlab) or gh (FORGE=github), plus jq.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-# shellcheck source=../lib.sh
-source "$here/../lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+case "${1:-}" in -h|--help) sed -n '2,/^set /p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;; esac
 wf_load "$here/.."
 
 uri() { jq -rn --arg s "$1" '$s|@uri'; }
 
 resolve_project() {
-  local want="$1" path alias proj
-  while IFS=$'\t' read -r path alias proj; do
+  local want="$1" alias proj
+  while IFS=$'\t' read -r _ alias proj; do
     [[ "$want" == "$alias" ]] && { echo "$proj"; return; }
   done < <(wf_repos)
   # Only a plain group/name is accepted, so the value cannot alter the API path.
@@ -68,6 +67,7 @@ github_one() {
   gh pr checks "$n" -R "$proj" --json name,state,link 2>/dev/null \
     | jq -r '"checks: \(length)", (.[] | select(.state=="FAILURE" or .state=="ERROR") | "  FAILED \(.name)  \(.link)")' \
     || echo "checks: none"
+  # shellcheck disable=SC2016  # the $-variables belong to the GraphQL query, not to bash
   gh api graphql -F owner="${proj%%/*}" -F name="${proj#*/}" -F n="$n" -f query='
     query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){
       reviewThreads(first:100){nodes{isResolved path line comments(first:1){nodes{author{login} body}}}}}}}' \

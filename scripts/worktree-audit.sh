@@ -6,10 +6,12 @@
 #   REVIEW  merged, but has untracked files not on origin/<default>; look at them before pruning
 #   KEEP    unmerged commits or modified tracked files
 #   MAIN    the main checkout, never pruned
+# Usage: worktree-audit.sh [--help]
 set -uo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-# shellcheck source=../lib.sh
-source "$here/../lib.sh"
+# shellcheck source=../lib/lib.sh
+source "$here/../lib/lib.sh"
+case "${1:-}" in -h|--help) sed -n '2,/^set /p' "${BASH_SOURCE[0]}" | sed '$d; s/^# \{0,1\}//'; exit 0 ;; esac
 wf_load "$here/.."
 base="origin/$DEFAULT_BRANCH"
 

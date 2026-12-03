@@ -71,4 +71,4 @@ Each repo may have its own `AGENTS.md` or `CLAUDE.md`. Read it before changing t
 | `repo-scout` agent | Where an identifier is defined and used across repos |
 | `reviewer` agent | Independent review before merge; give it the branch, not your conclusions |
 
-Config the scripts read: `agent-docs/workflow.env`. Git guardrails: `agent-docs/git-hooks/`; rerun `install-hooks.sh` after cloning a repo.
+Config the scripts read: `agent-docs/workflow.env`. Git guardrails: `agent-docs/hooks/`; rerun `agent-docs/hooks/install-hooks.sh` after cloning a repo.

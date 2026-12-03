@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Shared helpers for the workflow scripts. Source it, then call wf_load <dir holding workflow.env>.
 
-# [EXT] git — version control — https://git-scm.com · ⚠️ verify before production
-# [EXT] jq — JSON processing for forge API output — https://jqlang.github.io/jq/ · ⚠️ verify before production
+# Requires bash >= 4, git and jq. Scripts also use GNU-style `readlink -f` (Linux, macOS >= 12.3).
+if (( BASH_VERSINFO[0] < 4 )); then
+  echo "workflow: bash >= 4 is required (found ${BASH_VERSION}). On macOS: brew install bash" >&2
+  exit 2
+fi
 
 wf_load() {
   local cfg="$1/workflow.env"
@@ -42,4 +45,22 @@ wf_repos() {
     IFS='|' read -r path alias proj <<<"$entry"
     printf '%s\t%s\t%s\n' "$path" "$alias" "$proj"
   done
+}
+
+# Prints the absolute hooks directory git uses for the repo in $1 (honours core.hooksPath,
+# and is shared by all worktrees of that repo).
+wf_hooks_dir() {
+  local dir="$1" p
+  p="$(git -C "$dir" rev-parse --git-path hooks)"
+  [[ "$p" = /* ]] || p="$dir/$p"
+  printf '%s\n' "$p"
+}
+
+# Claude Code keeps per-project data in a folder named after the project path with every
+# non-alphanumeric character replaced by '-'. This is observed behaviour, not a documented API,
+# and may change.
+wf_memory_dir() {
+  local slug
+  slug="$(printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g')"
+  printf '%s\n' "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/$slug/memory"
 }

@@ -11,7 +11,7 @@ workflow.env ──► bin/render.sh ──► build/workspace/ ──► bin/in
 
 | Piece | Where | Notes |
 |---|---|---|
-| Config | `workflow.env` (copy of `workflow.env.example` or `examples/*`) | Plain `KEY="value"` lines plus one `REPOS` array. Sourced as bash, see [SECURITY.md](../SECURITY.md) |
+| Config | `workflow.env` (copy of `workflow.env.example` or `examples/*`) | Plain `KEY="value"` lines plus one `REPOS` array. Parsed by `wf_parse_env` (never sourced, known keys only), see [SECURITY.md](../SECURITY.md) |
 | Templates | `templates/` | `AGENTS.md`, subagents, skills. `{{VAR}}` is replaced by `render.sh`; `<!-- AGENT:FILL name ... -->` blocks are left for the agent to write after reading your repos |
 | Render | `bin/render.sh` | Writes `build/rendered/` (templates filled in) and `build/workspace/` (every file to install, converted for each agent in `AGENT_TARGETS`, see [agents.md](agents.md)). Fails on any `{{VAR}}` left unresolved. Safe with `&` in values |
 | Install | `bin/install.sh` | Dry run by default. Places every file of `build/workspace/`. A target that exists and differs gets a `<file>.new` next to it |
@@ -37,6 +37,8 @@ CLAUDE.md (@AGENTS.md)  .claude/agents/  .claude/skills/       claude
 
 In each repo listed in `REPOS`: a symlink `commit-msg` in the hooks directory git uses (`core.hooksPath` is respected) and `branch.autoSetupMerge=false`.
 
+If `core.hooksPath` points into the working tree (`.githooks`, `.husky/_`), nothing is linked there: a symlink with an absolute path inside the checkout would show up as an untracked file and `git add -A` would commit it. The installer prints a warning and you call `agent-docs/hooks/commit-msg` from your own hook; `doctor.sh` shows the case as a warning, not a failure. A hooks folder inside `.git`, or a repo-local `core.hooksPath` outside the working tree, is linked as before.
+
 In `~/.claude/projects/<workspace-slug>/memory/`: the memory seeds. The slug is the workspace path with every non-alphanumeric character turned into `-`. That is how Claude Code names the folder today; it is observed behaviour, not a documented interface, so it may change. `doctor.sh` warns when the folder is missing.
 
 With `--user-settings` only: `~/.claude/settings.json` gets `attribution.commit` and `attribution.pr` set to empty strings (no co-author trailer), after a timestamped backup.
@@ -55,7 +57,7 @@ Only subjects that git or a rebase generates: `Merge branch|pull request|remote-
 
 ## Existing hooks
 
-If a repo already has a `commit-msg` hook, `install-hooks.sh` renames it to `commit-msg.before-workflow` and installs ours. Ours runs first; when it passes, the old one runs with the same arguments and decides the exit code. A hook that git tracks (husky, lefthook config in the repo) is not touched: the installer warns and you call `agent-docs/hooks/commit-msg` from your own hook.
+If a repo already has a `commit-msg` hook, `install-hooks.sh` renames it to `commit-msg.before-workflow` and installs ours. Ours runs first; when it passes, the old one runs with the same arguments and decides the exit code. A `core.hooksPath` that points into the working tree (`.githooks`, `.husky/_`) is not touched either, tracked hook or not: the installer warns and you call `agent-docs/hooks/commit-msg` from your own hook. A symlink with an absolute path inside the checkout would show up as an untracked file and `git add -A` would commit it. `doctor.sh` shows this case as a warning.
 
 ## Requirements
 

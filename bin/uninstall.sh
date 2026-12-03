@@ -130,7 +130,7 @@ done
 
 # Remove directories the removed files leave empty, deepest first, never WORKSPACE_ROOT itself.
 if (( apply )); then
-  printf '%s\n' "${removed_dirs[@]}" | sort -u | while IFS= read -r d; do
+  printf '%s\n' ${removed_dirs[@]+"${removed_dirs[@]}"} | sort -u | while IFS= read -r d; do
     while [[ "$d" == "$ws"/* ]] && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
   done
 fi

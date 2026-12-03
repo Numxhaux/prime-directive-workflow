@@ -40,14 +40,14 @@ for t in $(wf_targets); do
 done
 
 echo "Files"
-for rel in "${expected[@]}"; do
+for rel in ${expected[@]+"${expected[@]}"}; do
   if [[ -f "$ws/$rel" ]]; then ok "$rel"; else bad "missing $rel"; fi
 done
 cmp -s "$kit/workflow.env" "$docs/workflow.env" || warn "agent-docs/workflow.env differs from the kit's workflow.env"
 
 echo "Unfinished content"
 left=""
-for rel in "${expected[@]}"; do
+for rel in ${expected[@]+"${expected[@]}"}; do
   [[ -f "$ws/$rel" ]] && grep -qE '\{\{[A-Z_]+\}\}|AGENT:FILL' "$ws/$rel" && left+="$rel"$'\n'
 done
 if [[ -z "$left" ]]; then
@@ -56,7 +56,7 @@ else
   while read -r f; do [[ -n "$f" ]] && bad "unfilled: $f"; done <<<"$left"
 fi
 pending=""
-for rel in "${expected[@]}"; do [[ -e "$ws/$rel.new" ]] && pending+="$rel.new"$'\n'; done
+for rel in ${expected[@]+"${expected[@]}"}; do [[ -e "$ws/$rel.new" ]] && pending+="$rel.new"$'\n'; done
 if [[ -z "$pending" ]]; then
   ok "no .new files waiting"
 else
@@ -70,6 +70,8 @@ while IFS=$'\t' read -r path _alias _proj; do
   hook="$(wf_hooks_dir "$dir")/commit-msg"
   if foreign="$(wf_foreign_hooks_path "$dir")"; then
     warn "$path has no workspace hook on purpose: core.hooksPath comes from ${foreign%% *} git config (${foreign#* }). Set a repo-local hooksPath and rerun agent-docs/hooks/install-hooks.sh, or call agent-docs/hooks/commit-msg from your hook"
+  elif intree="$(wf_worktree_hooks_path "$dir")"; then
+    warn "$path has no workspace hook on purpose: core.hooksPath points into the working tree ($intree). Call agent-docs/hooks/commit-msg from your own hook there"
   elif [[ "$(readlink -f "$hook" 2>/dev/null)" == "$(readlink -f "$docs/hooks/commit-msg")" ]]; then
     ok "$path hook"
   elif [[ -L "$hook" && ! -e "$hook" ]]; then

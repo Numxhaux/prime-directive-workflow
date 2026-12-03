@@ -136,6 +136,15 @@ check_not "Co-Authored-By still rejected on a merge subject" hook_try backend fe
 check_not "chained previous hook can still reject" hook_try hooked main 'docs: fine'
 check "chained previous hook ran" bash -c "printf 'docs: fine\n' >'$tmp/msg'; cd '$ws/hooked' && .git/hooks/commit-msg '$tmp/msg' 2>&1 | grep -q previous-hook-ran"
 check_not "chain is not reached when ours rejects" bash -c "printf 'Bad.\n' >'$tmp/msg'; cd '$ws/hooked' && .git/hooks/commit-msg '$tmp/msg' 2>&1 | grep -q previous-hook-ran"
+check "accepts leading blank lines before a valid subject" hook_try backend feature/GH-12 $'\n\n  \nfeat(GH-12): add thing'
+check "accepts leading comment lines before a valid subject" hook_try backend feature/GH-12 $'# Please enter\n\nfeat(GH-12): add thing'
+check_not "rejects an empty message" hook_try backend feature/GH-12 $'\n\n# only comments'
+git -C "$ws/backend" config core.commentChar ';'
+check "core.commentChar ';' is skipped" hook_try backend feature/GH-12 $';note\n\nfeat(GH-12): add thing'
+check_not "with core.commentChar ';' a '#' line is the subject" hook_try backend feature/GH-12 $'# note\nfeat(GH-12): add thing'
+git -C "$ws/backend" config core.commentChar auto
+check "core.commentChar auto is treated as '#'" hook_try backend feature/GH-12 $'# note\nfeat(GH-12): add thing'
+git -C "$ws/backend" config --unset core.commentChar
 git -C "$ws/backend" switch -q main
 
 echo "Scripts"
@@ -357,14 +366,13 @@ check "valid settings still work" "$kit/bin/install.sh" --apply --user-settings
 check_not "no tmp file left after success" bash -c "ls '$HOME/.claude' | grep -q '\.tmp'"
 rm -rf "$HOME/.claude"
 
-echo "workflow.env is linted before it is sourced"
+echo "workflow.env is parsed, never sourced"
 new_ws "$tmp/ws-env" "claude"
 cp "$kit/workflow.env" "$tmp/env.good"
 env_with() { cp "$tmp/env.good" "$kit/workflow.env"; sed -i '/^TRACKER_NAME=/d' "$kit/workflow.env"; printf '%s\n' "$1" >>"$kit/workflow.env"; }
 pwn="$tmp/pwned"
 env_with "TRACKER_NAME=\"\$(touch $pwn)\""
 check_not "command substitution is rejected" "$kit/bin/render.sh"
-check_not "command substitution did not run" test -e "$pwn"
 env_with "TRACKER_NAME=\"\`touch $pwn\`\""
 check_not "backticks are rejected" "$kit/bin/render.sh"
 env_with "TRACKER_NAME=\"it's \$(touch $pwn) done\""
@@ -376,20 +384,47 @@ line two\""
 check_not "a value over two lines is rejected" "$kit/bin/render.sh"
 env_with "touch $pwn"
 check_not "a bare command line is rejected" "$kit/bin/render.sh"
+# The three bypasses an earlier linter let through (they ran code when the file was sourced).
+env_with "TRACKER_NAME=x touch $pwn"
+check_not "bypass a) assignment followed by a command is rejected" "$kit/bin/render.sh"
+env_with "TRACKER_NAME='\$(touch $pwn)'
+WORKSPACE_NAME=\"\${TRACKER_NAME@P}\""
+check_not "bypass b) \${VAR@P} prompt expansion is rejected" "$kit/bin/render.sh"
+env_with "TRACKER_NAME='a[\$(touch $pwn)]'
+WORKSPACE_NAME=\"\${x[TRACKER_NAME]}\""
+check_not "bypass c) array-subscript arithmetic is rejected" "$kit/bin/render.sh"
+# shellcheck disable=SC2016  # the dollar signs are literal text for the parser to refuse
+for bad in 'WORKSPACE_NAME="${HOME:-x}"' 'WORKSPACE_NAME="${HOME/h/x}"' 'WORKSPACE_NAME="$((1+1))"' 'WORKSPACE_NAME="$1"' 'WORKSPACE_NAME="$NOPE_NOT_DEFINED"' 'WORKSPACE_NAME=$HOME' 'WORKSPACE_NAME=~' "WORKSPACE_NAME=\$'x'" 'WORKSPACE_NAME="x" y'; do
+  env_with "$bad"
+  check_not "rejected: $bad" "$kit/bin/render.sh"
+done
+for k in PATH IFS BASH_ENV PS4 SHELLOPTS LD_PRELOAD HOME UNKNOWN_KEY; do
+  env_with "$k=/tmp/x"
+  check_not "key $k is not allowed" "$kit/bin/render.sh"
+done
 check "none of them ran" bash -c "! test -e '$pwn'"
+env_with "TRACKER_NAME=\"\$(touch $pwn)\""
 out="$("$kit/bin/install.sh" --apply 2>&1)" || true
-check "install refuses too, with a pointer to SECURITY.md" contains "refusing to source" "$out"
+check "install refuses too, with a pointer to SECURITY.md" contains "refusing to load" "$out"
+check "install refused before writing anything" bash -c "! test -e '$tmp/ws-env/AGENTS.md'"
 env_with "TRACKER_NAME='it'\\''s \$(touch $pwn) literal'"
 out="$("$kit/bin/render.sh" 2>&1)"; rc=$?
 check "single-quoted free text is accepted" test "$rc" -eq 0
 check "single-quoted text stays literal" grep -qF "it's \$(touch $pwn) literal" "$kit/build/workspace/AGENTS.md"
 check "single-quoted text did not run" bash -c "! test -e '$pwn'"
-# shellcheck disable=SC2016  # $HOME is meant literally: the lint must accept it inside double quotes
+env_with "TRACKER_NAME='a & b \\ c \\\\ d'"
+"$kit/bin/render.sh" >/dev/null 2>&1
+check "'&' and backslashes in a single-quoted value render literally" grep -qF 'a & b \ c \\ d' "$kit/build/workspace/AGENTS.md"
+# shellcheck disable=SC2016  # $HOME is meant literally: the parser expands it inside double quotes
 env_with 'TRACKER_NAME="Tom'"'"'s $HOME board" # trailing comment'
 check "apostrophe and \$VAR inside double quotes are accepted" "$kit/bin/render.sh"
+check "\$HOME inside double quotes expands" grep -qF "Tom's $HOME board" "$kit/build/workspace/AGENTS.md"
 for f in "$src/workflow.env.example" "$src"/examples/workflow.env.*; do
-  check "shipped $(basename "$f") passes the lint" bash -c "source '$src/lib/lib.sh' && wf_lint_env '$f'"
+  check "shipped $(basename "$f") loads" bash -c "source '$src/lib/lib.sh' && wf_parse_env '$f' && test \${#REPOS[@]} -eq 2"
+  check "shipped $(basename "$f"): \$HOME expands in WORKSPACE_ROOT and CACHE_DIR" bash -c "source '$src/lib/lib.sh' && wf_parse_env '$f' && test \"\$WORKSPACE_ROOT\" = \"\$HOME/development/my-product\" && test \"\$CACHE_DIR\" = \"\$HOME/.cache\""
 done
+check "a key defined earlier can be used in double quotes" bash -c "printf 'WORKSPACE_NAME=\"Acme\"\nTRACKER_NAME=\"\${WORKSPACE_NAME} board\"\n' >'$tmp/ref.env' && source '$src/lib/lib.sh' && wf_parse_env '$tmp/ref.env' && test \"\$TRACKER_NAME\" = 'Acme board'"
+check "REPOS may span lines and carry comments" bash -c "printf 'REPOS=(\n  \"a|a|g/a\" # first\n  \"b|b|g/b\"\n)\n' >'$tmp/arr.env' && source '$src/lib/lib.sh' && wf_parse_env '$tmp/arr.env' && test \${#REPOS[@]} -eq 2 && test \"\${REPOS[1]}\" = 'b|b|g/b'"
 
 echo "Uninstall: autoSetupMerge and leftovers"
 new_ws "$tmp/ws-asm" "claude"
@@ -406,6 +441,70 @@ check "a different previous value is restored" test "$(git -C "$tmp/ws-asm/web" 
 check_not "kit markers removed from repo config" bash -c "git -C '$tmp/ws-asm/web' config --local --get-regexp '^workflow\.'"
 check "uninstall lists leftover .new files" contains "Leftover .new files" "$out"
 check "leftover list names AGENTS.md.new" contains "$tmp/ws-asm/AGENTS.md.new" "$out"
+
+echo "Hooks: core.hooksPath inside the working tree"
+new_ws "$tmp/ws-intree" "claude"
+for r in githooks husky; do git init -q -b main "$tmp/ws-intree/$r"; git -C "$tmp/ws-intree/$r" commit -q --allow-empty -m init; done
+sed -i 's#^  "web|web|my-org/web"#  "githooks|githooks|my-org/githooks"\n  "husky|husky|my-org/husky"#' "$kit/workflow.env"
+git -C "$tmp/ws-intree/githooks" config core.hooksPath .githooks            # relative, folder missing
+mkdir -p "$tmp/ws-intree/husky/.husky/_"
+git -C "$tmp/ws-intree/husky" config core.hooksPath .husky/_                # generated folder, not tracked
+out="$("$kit/bin/install.sh" --apply 2>&1)"; rc=$?
+check "install exits 0 with in-tree hooksPath repos" test "$rc" -eq 0
+check_not "no symlink in .githooks" test -e "$tmp/ws-intree/githooks/.githooks/commit-msg"
+check_not ".githooks was not even created" test -e "$tmp/ws-intree/githooks/.githooks"
+check_not "no symlink in .husky/_" test -L "$tmp/ws-intree/husky/.husky/_/commit-msg"
+check "git add -A stages nothing from the kit" bash -c "git -C '$tmp/ws-intree/husky' add -A && test -z \"\$(git -C '$tmp/ws-intree/husky' status --porcelain)\""
+check "install says why and what to do" contains "core.hooksPath points into the working tree" "$out"
+check "install advises calling the workspace hook" contains "from your own hook" "$out"
+check "autoSetupMerge is still set" test "$(git -C "$tmp/ws-intree/githooks" config --local branch.autoSetupMerge)" = false
+out="$("$kit/bin/doctor.sh" 2>&1 || true)"
+check "doctor warns (does not fail) for in-tree hooksPath" bash -c "grep -q 'warn .*githooks has no workspace hook on purpose: core.hooksPath points into the working tree' <<<'$out'"
+check_not "doctor does not report it as FAIL" bash -c "grep -q 'FAIL .*githooks hook' <<<'$out'"
+git -C "$tmp/ws-intree/githooks" config core.hooksPath "$tmp/ws-intree/githooks/.git/hooks"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+check "a hooksPath inside .git is still linked" test -L "$tmp/ws-intree/githooks/.git/hooks/commit-msg"
+git -C "$tmp/ws-intree/husky" config core.hooksPath "$tmp/outside-hooks"
+mkdir -p "$tmp/outside-hooks"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+check "a repo-local hooksPath outside the working tree is still linked" test -L "$tmp/outside-hooks/commit-msg"
+
+echo "mr-status: gh api graphql arguments"
+mkdir -p "$tmp/stubbin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s/gh.log"\necho "{}"\n' "$tmp" >"$tmp/stubbin/gh"
+chmod +x "$tmp/stubbin/gh"
+: >"$tmp/gh.log"
+PATH="$tmp/stubbin:$PATH" "$kit/scripts/mr-status.sh" my-org/web 7 >/dev/null 2>&1 || true
+graphql="$(grep '^api graphql' "$tmp/gh.log" || true)"
+check "mr-status calls gh api graphql" test -n "$graphql"
+check "owner is passed as a string (-f)" contains " -f owner=" " $graphql"
+check "name is passed as a string (-f)" contains " -f name=" " $graphql"
+check_not "owner is not type-converted (-F)" contains " -F owner=" " $graphql"
+check_not "name is not type-converted (-F)" contains " -F name=" " $graphql"
+check "number stays typed (-F n=7)" contains " -F n=7" " $graphql"
+
+echo "worktree-audit: verdicts"
+new_ws "$tmp/ws-wt" "claude"
+git init -q -b main "$tmp/wt-origin"; git -C "$tmp/wt-origin" commit -q --allow-empty -m init
+rm -rf "$tmp/ws-wt/backend"; git clone -q "$tmp/wt-origin" "$tmp/ws-wt/backend"
+git -C "$tmp/ws-wt/backend" worktree add -q -b feat/merged ../wt-merged
+git -C "$tmp/ws-wt/backend" worktree add -q -b feat/unpushed ../wt-unpushed
+git -C "$tmp/ws-wt/wt-unpushed" commit -q --allow-empty -m "unpushed work"
+git -C "$tmp/ws-wt/backend" worktree add -q --detach ../wt-detached
+git -C "$tmp/ws-wt/wt-detached" commit -q --allow-empty -m "detached unpushed"
+out="$("$kit/scripts/worktree-audit.sh" 2>&1)"
+check "merged worktree is SAFE when the base exists" bash -c "grep -q '^SAFE .*wt-merged' <<<'$out'"
+check "worktree with an unpushed commit is KEEP" bash -c "grep -q '^KEEP .*wt-unpushed' <<<'$out'"
+check "detached worktree with an unpushed commit is KEEP" bash -c "grep -q '^KEEP .*wt-detached' <<<'$out'"
+git -C "$tmp/ws-wt/backend" update-ref -d refs/remotes/origin/main
+out="$("$kit/scripts/worktree-audit.sh" 2>&1)"
+check_not "nothing is SAFE when origin/main is missing" bash -c "grep -q '^SAFE' <<<'$out'"
+check "every non-main worktree is UNKNOWN without the base" test "$(grep -c '^UNKNOWN .*wt-' <<<"$out")" -eq 3
+check "the missing base is named, with advice" contains "UNKNOWN: backend has no origin/main (fetch, or check DEFAULT_BRANCH" "$out"
+check "main checkout is still MAIN" bash -c "grep -q '^MAIN .*backend' <<<'$out'"
+git -C "$tmp/ws-wt/backend" fetch -q origin
+out="$("$kit/scripts/worktree-audit.sh" 2>&1)"
+check "after a fetch the verdicts come back" bash -c "grep -q '^SAFE .*wt-merged' <<<'$out' && grep -q '^KEEP .*wt-detached' <<<'$out'"
 
 echo
 echo "passed: $pass, failed: $fail"

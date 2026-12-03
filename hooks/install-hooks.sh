@@ -9,8 +9,9 @@
 # A stale link to the workspace hook (the workspace was moved) is replaced; rerun this script
 # after moving a workspace.
 # A hook that is already there is kept as commit-msg.before-workflow and runs after ours, so
-# nothing is lost. A hook that is tracked by git (husky and friends) is left alone with a warning:
-# call the workspace hook from yours instead.
+# nothing is lost. A hooks folder inside the working tree (core.hooksPath = .githooks, .husky/_)
+# is left alone with a warning, tracked or not: a link there would show up as an untracked file
+# and could be committed. Call the workspace hook from yours instead.
 #
 # Usage: install-hooks.sh [--help]
 set -euo pipefail
@@ -41,6 +42,12 @@ while IFS=$'\t' read -r path _alias _proj; do
     wf_set_auto_setup_merge "$dir"
     continue
   fi
+  if intree="$(wf_worktree_hooks_path "$dir")"; then
+    echo "skipped hook: $path: core.hooksPath points into the working tree ($intree). A link there would show up as an untracked file and could be committed." >&2
+    echo "  call $hook from your own hook there (for example from .githooks/commit-msg or .husky/commit-msg)" >&2
+    wf_set_auto_setup_merge "$dir"
+    continue
+  fi
   hooks_dir="$(wf_hooks_dir "$dir")"
   mkdir -p "$hooks_dir"
   target="$hooks_dir/commit-msg"
@@ -52,10 +59,6 @@ while IFS=$'\t' read -r path _alias _proj; do
     ln -sfn "$hook" "$target"
     echo "relinked stale workspace hook in $path (it pointed to missing $stale)"
   elif [[ -e "$target" || -L "$target" ]]; then
-    if git -C "$dir" ls-files --error-unmatch "$target" >/dev/null 2>&1; then
-      echo "skipped: $path has a commit-msg hook tracked by git ($target); call $hook from it" >&2
-      continue
-    fi
     if [[ -e "$target.before-workflow" ]]; then
       echo "skipped: $target.before-workflow already exists; resolve by hand" >&2
       continue

@@ -6,6 +6,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- `workflow.env` is no longer sourced, so the linter bypasses are gone. `wf_lint_env` (a deny-list in front of `source`) is replaced by `wf_parse_env`, a parser that never evaluates the file. It accepts only blank lines, comments, `[export ]KEY=value` and the `REPOS=( ... )` array. The three bypasses from the review now die at the parser, with no code run: the `A=x cmd` prefix assignment, `P='$(...)'` followed by `B="${P@P}"`, and `P='a[$(...)]'` followed by `B="${x[P]}"`. Single quotes are literal (`'\''` is supported); in double quotes only `$NAME` and `${NAME}` expand, from the environment or from an earlier key, and any other `$`, a backtick or an unquoted metacharacter is refused. Values are assigned with `printf -v` and `REPOS` is built as a real array.
+- **Behaviour change:** only known keys are accepted (`AGENT_TARGETS`, `WORKSPACE_NAME`, `WORKSPACE_ROOT`, `DEFAULT_BRANCH`, `TICKET_KEY`, `COMMIT_TYPES`, `TRACKER_NAME`, `TRACKER_HOWTO`, `FORGE`, `FORGE_HOST`, `CHANGE_REQUEST`, `VERIFY_SURFACE`, `REVIEW_FOCUS`, `CONTRACT_IDENTIFIERS`, `CACHE_DIR`, `REPOS`). A file that sets `PATH`, `IFS`, `BASH_ENV`, `PS4`, `SHELLOPTS`, `LD_PRELOAD` or any other name is refused with "refusing to load". Add the key to `WF_ENV_SCALARS` in `lib/lib.sh` if you really need a new one.
+- SECURITY.md, the README "Safety" section, `docs/BOOTSTRAP.md` and `docs/how-it-works.md` now describe what is enforced. `$NAME` can still copy an environment value (a secret, if you name one) into generated files.
+
+### Fixed
+- `worktree-audit.sh` no longer says SAFE when `origin/<default branch>` is missing. It prints which repo and base are missing ("fetch, or check DEFAULT_BRANCH in workflow.env") and marks every non-main worktree of that repo `UNKNOWN`. A failing `git cherry` is `KEEP`. UNKNOWN is documented in the script header and in the `worktree-cleanup` skill, which also says that squash-merged branches show as KEEP and that this is expected.
+- `install-hooks.sh` no longer drops a symlink into the working tree when `core.hooksPath` is a folder inside it (`.githooks`, `.husky/_`): the link had an absolute path and `git add -A` would commit it. It prints advice to call `agent-docs/hooks/commit-msg` from your own hook, and `doctor.sh` warns (does not fail). Hooks folders inside `.git`, and a repo-local `core.hooksPath` outside the working tree, behave as before.
+- `scripts/mr-status.sh`: owner and name go to `gh api graphql` with `-f` (always a string), so a repository called `123` is no longer sent as an integer. `n` keeps `-F`.
+- `hooks/commit-msg` reads the subject from the first line that is neither blank nor a comment, using `core.commentString` / `core.commentChar` (`auto` counts as `#`). A message that starts with blank lines is accepted when the subject is valid.
+- Empty arrays under `set -u` no longer fail on bash 4.0 to 4.3: `${removed_dirs[@]}` in `bin/uninstall.sh`, `${expected[@]}` in `bin/doctor.sh` and the `REPOS` loops in `lib/lib.sh` use `${arr[@]+"${arr[@]}"}`. The minimum bash version stays 4.0 for this reason. Not run on a real bash 4.3 (none on the review box); the 5.2 suite passes.
+
 ## [0.3.1] - 2026-12-03
 
 Hardening after an independent review. No change to the file layout.

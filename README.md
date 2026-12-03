@@ -150,7 +150,7 @@ It is **not** a sandbox, an agent framework or a CI replacement, and it does not
 - Dry run by default. `--apply` is explicit.
 - Never overwrites a file that differs: you get `<file>.new`.
 - `--user-settings` is opt-in, backs up `settings.json` with a timestamp, and does nothing if already applied.
-- An existing `commit-msg` hook is kept and chained, not replaced. Hooks tracked by git are left alone.
+- An existing `commit-msg` hook is kept and chained, not replaced. A hooks folder inside the working tree (`core.hooksPath = .githooks` or `.husky/_`) is left alone too: a link there would show up as an untracked file and could be committed, so call `agent-docs/hooks/commit-msg` from your own hook there.
 - If `core.hooksPath` comes from your **global or system** git config and points outside the repo, the hook is not installed (that directory is shared by every repo on the machine). Set a repo-local `core.hooksPath`, or call `agent-docs/hooks/commit-msg` from your own hook.
 - `workflow.env` is **parsed, never sourced**. Only `KEY=value` lines for known keys, comments and the `REPOS=( ... )` array are accepted. `$(...)`, backticks, `${VAR@P}` and other `${...}` forms, a command after a value, unknown keys such as `PATH` and multi-line values are refused with a line number, so the file cannot run code. Its values still become text in the files your agent reads, so read it anyway.
 - The `commit-msg` hook skips its format check only for subjects git generates: `Merge branch|pull request|remote-tracking branch|tag|commit|changes ...`, `Revert "..."`, `fixup!`, `squash!`, `amend!`, and the deliberate escape hatch `wip: ...`. The Co-Authored-By rule still applies to them. Unicode letters are fine in the subject (`feat(GH-1): éclair`).

@@ -433,6 +433,33 @@ check_not "kit markers removed from repo config" bash -c "git -C '$tmp/ws-asm/we
 check "uninstall lists leftover .new files" contains "Leftover .new files" "$out"
 check "leftover list names AGENTS.md.new" contains "$tmp/ws-asm/AGENTS.md.new" "$out"
 
+echo "Hooks: core.hooksPath inside the working tree"
+new_ws "$tmp/ws-intree" "claude"
+for r in githooks husky; do git init -q -b main "$tmp/ws-intree/$r"; git -C "$tmp/ws-intree/$r" commit -q --allow-empty -m init; done
+sed -i 's#^  "web|web|my-org/web"#  "githooks|githooks|my-org/githooks"\n  "husky|husky|my-org/husky"#' "$kit/workflow.env"
+git -C "$tmp/ws-intree/githooks" config core.hooksPath .githooks            # relative, folder missing
+mkdir -p "$tmp/ws-intree/husky/.husky/_"
+git -C "$tmp/ws-intree/husky" config core.hooksPath .husky/_                # generated folder, not tracked
+out="$("$kit/bin/install.sh" --apply 2>&1)"; rc=$?
+check "install exits 0 with in-tree hooksPath repos" test "$rc" -eq 0
+check_not "no symlink in .githooks" test -e "$tmp/ws-intree/githooks/.githooks/commit-msg"
+check_not ".githooks was not even created" test -e "$tmp/ws-intree/githooks/.githooks"
+check_not "no symlink in .husky/_" test -L "$tmp/ws-intree/husky/.husky/_/commit-msg"
+check "git add -A stages nothing from the kit" bash -c "git -C '$tmp/ws-intree/husky' add -A && test -z \"\$(git -C '$tmp/ws-intree/husky' status --porcelain)\""
+check "install says why and what to do" contains "core.hooksPath points into the working tree" "$out"
+check "install advises calling the workspace hook" contains "from your own hook" "$out"
+check "autoSetupMerge is still set" test "$(git -C "$tmp/ws-intree/githooks" config --local branch.autoSetupMerge)" = false
+out="$("$kit/bin/doctor.sh" 2>&1 || true)"
+check "doctor warns (does not fail) for in-tree hooksPath" bash -c "grep -q 'warn .*githooks has no workspace hook on purpose: core.hooksPath points into the working tree' <<<'$out'"
+check_not "doctor does not report it as FAIL" bash -c "grep -q 'FAIL .*githooks hook' <<<'$out'"
+git -C "$tmp/ws-intree/githooks" config core.hooksPath "$tmp/ws-intree/githooks/.git/hooks"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+check "a hooksPath inside .git is still linked" test -L "$tmp/ws-intree/githooks/.git/hooks/commit-msg"
+git -C "$tmp/ws-intree/husky" config core.hooksPath "$tmp/outside-hooks"
+mkdir -p "$tmp/outside-hooks"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+check "a repo-local hooksPath outside the working tree is still linked" test -L "$tmp/outside-hooks/commit-msg"
+
 echo "worktree-audit: verdicts"
 new_ws "$tmp/ws-wt" "claude"
 git init -q -b main "$tmp/wt-origin"; git -C "$tmp/wt-origin" commit -q --allow-empty -m init

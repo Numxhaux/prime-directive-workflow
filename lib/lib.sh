@@ -252,6 +252,22 @@ wf_foreign_hooks_path() {
   printf '%s %s\n' "$scope" "$hooks"
 }
 
+# wf_worktree_hooks_path <repo dir>: succeeds, and prints the directory, when core.hooksPath (from
+# any config) resolves inside the working tree but not inside the git dir (.githooks, .husky/_).
+# Those folders are checked-out files: a symlink with an absolute path into this workspace would
+# show up as an untracked file and `git add -A` would commit it. The installer links nothing there.
+# A hooks dir inside .git, or a repo-local hooksPath outside the working tree, is fine.
+wf_worktree_hooks_path() {
+  local dir="$1" hooks top common
+  git -C "$dir" config --get core.hooksPath >/dev/null 2>&1 || return 1
+  hooks="$(readlink -m "$(wf_hooks_dir "$dir")")"
+  top="$(readlink -m "$(git -C "$dir" rev-parse --show-toplevel)")"
+  common="$(readlink -m "$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir)")"
+  [[ "$hooks" == "$common" || "$hooks" == "$common"/* ]] && return 1
+  [[ "$hooks" == "$top" || "$hooks" == "$top"/* ]] || return 1
+  printf '%s\n' "$hooks"
+}
+
 # wf_set_auto_setup_merge <repo dir>: sets branch.autoSetupMerge=false in the repo's own config and
 # remembers (workflow.autoSetupMergeSetByKit, and workflow.previousAutoSetupMerge when there was a
 # different value) that the kit did it, so uninstall.sh only reverts what the kit changed. A value

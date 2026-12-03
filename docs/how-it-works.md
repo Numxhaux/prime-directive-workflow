@@ -55,7 +55,7 @@ Only subjects that git or a rebase generates: `Merge branch|pull request|remote-
 
 ## Existing hooks
 
-If a repo already has a `commit-msg` hook, `install-hooks.sh` renames it to `commit-msg.before-workflow` and installs ours. Ours runs first; when it passes, the old one runs with the same arguments and decides the exit code. A hook that git tracks (husky, lefthook config in the repo) is not touched: the installer warns and you call `agent-docs/hooks/commit-msg` from your own hook.
+If a repo already has a `commit-msg` hook, `install-hooks.sh` renames it to `commit-msg.before-workflow` and installs ours. Ours runs first; when it passes, the old one runs with the same arguments and decides the exit code. A `core.hooksPath` that points into the working tree (`.githooks`, `.husky/_`) is not touched either, tracked hook or not: the installer warns and you call `agent-docs/hooks/commit-msg` from your own hook. A symlink with an absolute path inside the checkout would show up as an untracked file and `git add -A` would commit it. `doctor.sh` shows this case as a warning.
 
 ## Requirements
 

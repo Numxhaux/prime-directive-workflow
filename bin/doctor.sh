@@ -70,6 +70,8 @@ while IFS=$'\t' read -r path _alias _proj; do
   hook="$(wf_hooks_dir "$dir")/commit-msg"
   if foreign="$(wf_foreign_hooks_path "$dir")"; then
     warn "$path has no workspace hook on purpose: core.hooksPath comes from ${foreign%% *} git config (${foreign#* }). Set a repo-local hooksPath and rerun agent-docs/hooks/install-hooks.sh, or call agent-docs/hooks/commit-msg from your hook"
+  elif intree="$(wf_worktree_hooks_path "$dir")"; then
+    warn "$path has no workspace hook on purpose: core.hooksPath points into the working tree ($intree). Call agent-docs/hooks/commit-msg from your own hook there"
   elif [[ "$(readlink -f "$hook" 2>/dev/null)" == "$(readlink -f "$docs/hooks/commit-msg")" ]]; then
     ok "$path hook"
   elif [[ -L "$hook" && ! -e "$hook" ]]; then

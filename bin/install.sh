@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the rendered kit into WORKSPACE_ROOT. Dry run by default.
+# Installs the rendered kit into WORKSPACE_ROOT for the agents in AGENT_TARGETS. Dry run by default.
 #
 # Usage:
 #   bin/install.sh                           show the plan, change nothing
@@ -27,8 +27,7 @@ wf_load "$kit"
 "$kit/bin/render.sh" >/dev/null
 ws="$WORKSPACE_ROOT"
 claude_home="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-mem="$(wf_memory_dir "$ws")"
-docs="$ws/agent-docs"
+build="$kit/build/workspace"
 
 new_files=()
 place() {
@@ -46,44 +45,51 @@ place() {
   return 0
 }
 
+# seed_memory <dir>: copy memory seeds that do not exist yet, plus their index lines.
+seed_memory() {
+  local mem="$1" f name
+  echo "Memory seeds in $mem:"
+  for f in "$kit"/memory-seeds/*.md; do
+    name=$(basename "$f")
+    [[ "$name" == MEMORY.md ]] && continue
+    if [[ -e "$mem/$name" ]]; then
+      echo "  exists  $name"
+      continue
+    fi
+    echo "  create  $name"
+    if (( apply )); then
+      mkdir -p "$mem"
+      install -m 644 "$f" "$mem/$name"
+      grep -F "($name)" "$kit/memory-seeds/MEMORY.md" >>"$mem/MEMORY.md" || true
+    fi
+  done
+}
+
 echo "Workspace: $ws"
+echo "Agent targets: $AGENT_TARGETS"
 echo "Files:"
-place "$kit/build/AGENTS.md" "$ws/AGENTS.md"
-if [[ ! -e "$ws/CLAUDE.md" ]]; then
+while IFS= read -r -d '' f; do
+  rel="${f#"$build/"}"
+  mode=644
+  [[ "$rel" == agent-docs/hooks/* || "$rel" == agent-docs/scripts/* ]] && mode=755
+  place "$f" "$ws/$rel" "$mode"
+done < <(find "$build" -type f -print0 | sort -z)
+if wf_has_target claude && [[ ! -e "$ws/CLAUDE.md" ]]; then
   echo "  create  $ws/CLAUDE.md (imports AGENTS.md)"
   if (( apply )); then printf '@AGENTS.md\n' >"$ws/CLAUDE.md"; fi
 fi
-for f in "$kit"/build/agents/*.md; do place "$f" "$ws/.claude/agents/$(basename "$f")"; done
-while IFS= read -r -d '' f; do
-  place "$f" "$ws/.claude/skills/${f#"$kit/build/skills/"}"
-done < <(find "$kit/build/skills" -type f -print0)
-place "$kit/workflow.env" "$docs/workflow.env"
-place "$kit/lib/lib.sh" "$docs/lib/lib.sh"
-place "$kit/hooks/commit-msg" "$docs/hooks/commit-msg" 755
-place "$kit/hooks/install-hooks.sh" "$docs/hooks/install-hooks.sh" 755
-place "$kit/scripts/mr-status.sh" "$docs/scripts/mr-status.sh" 755
-place "$kit/scripts/worktree-audit.sh" "$docs/scripts/worktree-audit.sh" 755
 
 echo "Git hooks and branch.autoSetupMerge=false in:"
 wf_repos | cut -f1 | sed 's/^/  /'
-if (( apply )); then "$docs/hooks/install-hooks.sh"; fi
+if (( apply )); then "$ws/agent-docs/hooks/install-hooks.sh"; fi
 
-echo "Memory seeds in $mem:"
-for f in "$kit"/memory-seeds/*.md; do
-  name=$(basename "$f")
-  [[ "$name" == MEMORY.md ]] && continue
-  if [[ -e "$mem/$name" ]]; then
-    echo "  exists  $name"
-    continue
-  fi
-  echo "  create  $name"
-  if (( apply )); then
-    mkdir -p "$mem"
-    install -m 644 "$f" "$mem/$name"
-    grep -F "($name)" "$kit/memory-seeds/MEMORY.md" >>"$mem/MEMORY.md" || true
-  fi
-done
+if wf_has_target claude; then seed_memory "$(wf_memory_dir "$ws")"; fi
+if [[ "$AGENT_TARGETS" != claude ]]; then seed_memory "$ws/agent-docs/memory"; fi
 
+if (( user_settings )) && ! wf_has_target claude; then
+  echo "User settings: skipped, --user-settings only applies to Claude Code (not in AGENT_TARGETS)"
+  user_settings=0
+fi
 if (( user_settings )); then
   settings="$claude_home/settings.json"
   if [[ -f "$settings" ]] && jq -e '.attribution.commit == "" and .attribution.pr == ""' "$settings" >/dev/null 2>&1; then

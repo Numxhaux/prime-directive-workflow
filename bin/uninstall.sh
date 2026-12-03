@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Removes what install.sh put into WORKSPACE_ROOT. Dry run by default.
+# Removes what install.sh put into WORKSPACE_ROOT, for every agent target the kit knows (not only
+# the ones in AGENT_TARGETS, so switching targets leaves nothing behind). Dry run by default.
 #
 # Usage:
 #   bin/uninstall.sh            show the plan, change nothing
@@ -25,17 +26,26 @@ done
 # shellcheck source=../lib/lib.sh
 source "$kit/lib/lib.sh"
 wf_load "$kit"
-"$kit/bin/render.sh" >/dev/null
+# AGENTS.md has one of three shapes (Claude only, others only, Claude plus others); collect each.
+variants="$(mktemp -d)"
+trap 'rm -rf "$variants"' EXIT
+for v in claude codex claude,codex; do
+  "$kit/bin/render.sh" --targets "$v" >/dev/null
+  cp "$kit/build/workspace/AGENTS.md" "$variants/AGENTS.$v.md"
+done
+"$kit/bin/render.sh" --targets "$WF_ALL_TARGETS" >/dev/null
 ws="$WORKSPACE_ROOT"
 docs="$ws/agent-docs"
-mem="$(wf_memory_dir "$ws")"
+build="$kit/build/workspace"
 kept=()
+removed_dirs=()
 
 remove_if_same() {
   local src="$1" dst="$2"
   if [[ ! -e "$dst" ]]; then return 0; fi
   if cmp -s "$src" "$dst"; then
     echo "  remove  $dst"
+    removed_dirs+=("$(dirname "$dst")")
     if (( apply )); then rm -f "$dst"; fi
   else
     echo "  KEEP    $dst (modified)"
@@ -45,18 +55,21 @@ remove_if_same() {
 
 echo "Workspace: $ws"
 echo "Files:"
-remove_if_same "$kit/build/AGENTS.md" "$ws/AGENTS.md"
-for f in "$kit"/build/agents/*.md; do remove_if_same "$f" "$ws/.claude/agents/$(basename "$f")"; done
 while IFS= read -r -d '' f; do
-  remove_if_same "$f" "$ws/.claude/skills/${f#"$kit/build/skills/"}"
-done < <(find "$kit/build/skills" -type f -print0)
-remove_if_same "$kit/workflow.env" "$docs/workflow.env"
-remove_if_same "$kit/lib/lib.sh" "$docs/lib/lib.sh"
-remove_if_same "$kit/hooks/commit-msg" "$docs/hooks/commit-msg"
-remove_if_same "$kit/hooks/install-hooks.sh" "$docs/hooks/install-hooks.sh"
-remove_if_same "$kit/scripts/mr-status.sh" "$docs/scripts/mr-status.sh"
-remove_if_same "$kit/scripts/worktree-audit.sh" "$docs/scripts/worktree-audit.sh"
-if [[ -f "$ws/CLAUDE.md" && "$(cat "$ws/CLAUDE.md")" == "@AGENTS.md" && ! -e "$ws/AGENTS.md" ]]; then
+  rel="${f#"$build/"}"
+  # The hook symlinks point at agent-docs/hooks/commit-msg; unlink them first (below).
+  [[ "$rel" == agent-docs/hooks/commit-msg || "$rel" == AGENTS.md ]] && continue
+  remove_if_same "$f" "$ws/$rel"
+done < <(find "$build" -type f -print0 | sort -z)
+agents_gone=1
+if [[ -e "$ws/AGENTS.md" ]]; then
+  agents_gone=0
+  for v in "$variants"/AGENTS.*.md; do
+    if cmp -s "$v" "$ws/AGENTS.md"; then agents_gone=1; remove_if_same "$v" "$ws/AGENTS.md"; break; fi
+  done
+  (( agents_gone )) || remove_if_same "$build/AGENTS.md" "$ws/AGENTS.md"
+fi
+if [[ -f "$ws/CLAUDE.md" && "$(cat "$ws/CLAUDE.md")" == "@AGENTS.md" ]] && (( agents_gone )); then
   echo "  remove  $ws/CLAUDE.md"
   if (( apply )); then rm -f "$ws/CLAUDE.md"; fi
 fi
@@ -84,17 +97,30 @@ while IFS=$'\t' read -r path _alias _proj; do
   fi
 done < <(wf_repos)
 
-echo "Memory seeds in $mem:"
-for f in "$kit"/memory-seeds/*.md; do
-  name=$(basename "$f")
-  [[ "$name" == MEMORY.md ]] && continue
-  if [[ -e "$mem/$name" ]]; then remove_if_same "$f" "$mem/$name"; fi
+remove_if_same "$build/agent-docs/hooks/commit-msg" "$docs/hooks/commit-msg"
+
+for mem in "$(wf_memory_dir "$ws")" "$docs/memory"; do
+  [[ -d "$mem" ]] || continue
+  echo "Memory seeds in $mem:"
+  for f in "$kit"/memory-seeds/*.md; do
+    name=$(basename "$f")
+    [[ "$name" == MEMORY.md ]] && continue
+    remove_if_same "$f" "$mem/$name"
+  done
+  # The index goes too, but only if it still holds exactly the seed lines install.sh wrote.
+  index="$variants/MEMORY.$(basename "$(dirname "$mem")").md"
+  for f in "$kit"/memory-seeds/*.md; do
+    name=$(basename "$f")
+    [[ "$name" == MEMORY.md ]] && continue
+    grep -F "($name)" "$kit/memory-seeds/MEMORY.md" || true
+  done >"$index"
+  remove_if_same "$index" "$mem/MEMORY.md"
 done
 
+# Remove directories the removed files leave empty, deepest first, never WORKSPACE_ROOT itself.
 if (( apply )); then
-  for d in "$docs/hooks" "$docs/lib" "$docs/scripts" "$docs" \
-           "$ws/.claude/agents" "$ws/.claude/skills"/*/ "$ws/.claude/skills"; do
-    rmdir "$d" 2>/dev/null || true
+  printf '%s\n' "${removed_dirs[@]}" | sort -u | while IFS= read -r d; do
+    while [[ "$d" == "$ws"/* ]] && rmdir "$d" 2>/dev/null; do d="$(dirname "$d")"; done
   done
 fi
 

@@ -15,7 +15,32 @@ wf_load() {
   fi
   # shellcheck source=/dev/null
   source "$cfg"
+  # Older configs have no AGENT_TARGETS: they get Claude Code only, as before.
+  AGENT_TARGETS="${AGENT_TARGETS:-claude}"
   wf_validate
+}
+
+# Agents the kit can generate files for. See docs/agents.md.
+WF_ALL_TARGETS="claude,codex,opencode,grok"
+
+wf_validate_targets() {
+  local t bad=0
+  [[ "${AGENT_TARGETS:-}" =~ ^[a-z]+(,[a-z]+)*$ ]] || { echo "workflow: AGENT_TARGETS must look like claude,codex (no spaces)" >&2; return 1; }
+  for t in ${AGENT_TARGETS//,/ }; do
+    [[ ",$WF_ALL_TARGETS," == *",$t,"* ]] || { echo "workflow: unknown AGENT_TARGETS entry '$t' (use: $WF_ALL_TARGETS)" >&2; bad=1; }
+  done
+  return "$bad"
+}
+
+# Prints one target per line.
+wf_targets() {
+  local t
+  for t in ${AGENT_TARGETS//,/ }; do printf '%s\n' "$t"; done
+}
+
+# wf_has_target <name>: true when <name> is in AGENT_TARGETS.
+wf_has_target() {
+  [[ ",$AGENT_TARGETS," == *",$1,"* ]]
 }
 
 # Config values end up in regexes, git refs and API paths; reject anything that could
@@ -35,6 +60,7 @@ wf_validate() {
     [[ "$alias" =~ ^[a-z0-9-]+$ ]]                       || { echo "workflow: REPOS alias must be lowercase: $entry" >&2; bad=1; }
     [[ "$proj" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$ && "$proj" != *..* ]] ||{ echo "workflow: REPOS project must be group/name: $entry" >&2; bad=1; }
   done
+  wf_validate_targets || bad=1
   (( bad == 0 )) || exit 2
 }
 

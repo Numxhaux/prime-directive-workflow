@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-03
+
+Hardening after an independent review. No change to the file layout.
+
+### Security
+- `workflow.env` is linted before it is sourced: command substitution (`$(...)`, backticks), unquoted `;` `|` `&` `<` `>`, bare commands and values that run over a line break are refused by every script. `docs/BOOTSTRAP.md` now tells the agent to single-quote free text, never copy repo text into a value, and show the whole file to the user before `--apply`.
+- A `core.hooksPath` that comes from global or system git config and points outside the repo is never written into: the hook is skipped with a warning (it would have run for unrelated repos). `doctor.sh` explains it.
+- `--user-settings` validates `settings.json` first and aborts, writing nothing, when it is JSONC or otherwise not a plain JSON object. The merge goes through a temp file that is removed on failure, and "Done." is never printed after a failure.
+- CI: actions pinned by full commit SHA, `persist-credentials: false`, a weekly Dependabot job for actions, and the Grok installer is downloaded, checked against a pinned sha256 and then run (it was `curl | bash`).
+
+### Changed
+- "Read-only" is reworded to "inspection-only" for `repo-scout` and `reviewer`. They have no edit tools where the agent allows that, but they keep Bash, which can still write. The matrix in `docs/agents.md` and the README now says so per agent (Claude: edit tools denied, Bash can write; Codex: instruction only; opencode: `edit: deny`, bash still allowed; Grok: tool list kept, mapping unverified).
+- The `commit-msg` hook accepts unicode letters (`feat(GH-1): éclair`), ignores a trailing `\r` and trailing whitespace (a CRLF message can no longer slip past the trailing-period rule), and only skips its format check for real git-generated subjects (`Merge branch|pull request|...`, `Revert "..."`, `fixup!`, `squash!`, `amend!`) plus the documented `wip:` escape hatch. "Merge the things" is no longer a free pass.
+- `uninstall.sh` reverts `branch.autoSetupMerge` only where the kit set it (restoring a previous value if there was one), and lists leftover `*.new` files at the end. Repos installed with 0.3.0 or older keep their `autoSetupMerge=false` on uninstall; unset it by hand if you want it gone. Its header comment about `MEMORY.md` now matches what the code does.
+- `install-hooks.sh` replaces a dangling link to a workspace hook after the workspace moved; `doctor.sh` reports such a link and the README says to rerun `install-hooks.sh`.
+- The dead Codex hooks link in `docs/agents.md` now points to `https://learn.chatgpt.com/docs/hooks`.
+- README: subtitle under the tagline, a release badge, and a plain trademark line.
+
+### Added
+- Tests for all of the above (e2e: 62 more checks).
+- GitHub Releases for every tag.
+
 ## [0.3.0] - 2026-12-03
 
 ### Changed
@@ -50,6 +72,8 @@ First release.
 - Layout reorganised into `bin/`, `lib/`, `hooks/`, `scripts/`, `templates/`, `memory-seeds/`, `examples/`, `docs/`, `tests/`. Installed workspaces mirror it under `agent-docs/` (`lib/`, `hooks/`, `scripts/`). A workspace set up with a pre-release layout (`agent-docs/lib.sh`, `agent-docs/git-hooks/`) needs one `bin/install.sh --apply` plus a look at the old files; nothing is deleted for you.
 - `workflow.env.example` defaults to GitHub and `PR`; the GitLab version lives in `examples/workflow.env.gitlab`.
 
+[Unreleased]: https://github.com/dcbert/prime-directive-workflow/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.3.1
 [0.3.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.3.0
 [0.2.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.2.0
 [0.1.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.1.0

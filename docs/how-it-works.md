@@ -41,6 +41,18 @@ In `~/.claude/projects/<workspace-slug>/memory/`: the memory seeds. The slug is 
 
 With `--user-settings` only: `~/.claude/settings.json` gets `attribution.commit` and `attribution.pr` set to empty strings (no co-author trailer), after a timestamped backup.
 
+## Shared hooks directories (`core.hooksPath` from global or system config)
+
+`install-hooks.sh` follows a `core.hooksPath` that is set in the repo's own config. If it comes from your **global or system** git config and resolves outside the repo, the directory belongs to every repo on the machine, and linking the hook there would run it on unrelated repos. In that case the installer links nothing, prints `skipped hook: ... core.hooksPath comes from global git config ...` and tells you to either set a repo-local `core.hooksPath` (`git -C <repo> config core.hooksPath <dir>`, then rerun `install-hooks.sh`) or call `agent-docs/hooks/commit-msg` from the hook you already have. `branch.autoSetupMerge=false` is still set. `doctor.sh` shows this as a warning, not a failure.
+
+## Moving the workspace
+
+The hooks are symlinks to `agent-docs/hooks/commit-msg`. After you move or re-create the workspace they dangle (git then silently skips the hook). `doctor.sh` reports `hook is a dangling link`. Rerun `agent-docs/hooks/install-hooks.sh` from the new location: it replaces a stale link to a missing workspace hook and leaves anything else alone.
+
+## Which subjects skip the hook's format check
+
+Only subjects that git or a rebase generates: `Merge branch|pull request|remote-tracking branch|tag|commit|changes ...`, `Revert "..."`, `fixup! ...`, `squash! ...`, `amend! ...`, and `wip: ...` as a deliberate escape hatch. The Co-Authored-By rule and a chained previous hook still apply. Trailing whitespace and CRLF line endings are ignored before the checks run. The subject text must start with a lowercase letter or a digit; unicode letters count (case needs a UTF-8 locale on the machine, otherwise any non-ASCII first letter is accepted).
+
 ## Existing hooks
 
 If a repo already has a `commit-msg` hook, `install-hooks.sh` renames it to `commit-msg.before-workflow` and installs ours. Ours runs first; when it passes, the old one runs with the same arguments and decides the exit code. A hook that git tracks (husky, lefthook config in the repo) is not touched: the installer warns and you call `agent-docs/hooks/commit-msg` from your own hook.

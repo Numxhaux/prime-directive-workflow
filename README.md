@@ -6,8 +6,11 @@
 
 <p align="center"><strong>Your coding agent's prime directive.</strong></p>
 
+<p align="center">AGENTS.md, subagents, skills and a commit hook for Claude Code, Codex, opencode and Grok Build, in multi-repo workspaces.</p>
+
 <p align="center">
   <a href="https://github.com/dcbert/prime-directive-workflow/actions/workflows/ci.yml"><img src="https://github.com/dcbert/prime-directive-workflow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/dcbert/prime-directive-workflow/releases/latest"><img src="https://img.shields.io/github/v/release/dcbert/prime-directive-workflow" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
@@ -28,7 +31,7 @@ It is opinionated. It is my way of working with an agent in a workspace of sever
 | Installed to | For | What it does |
 |---|---|---|
 | `AGENTS.md` | all agents | Workspace rules: repo map, where to edit what, git and ticket conventions, testing habits, reply style |
-| Subagents | per agent | `implementer` (scoped change in one repo), `repo-scout` (read-only cross-repo search), `reviewer` (independent review). In `.claude/agents/`, `.codex/agents/*.toml`, `.opencode/agents/` or `.grok/agents/` |
+| Subagents | per agent | `implementer` (scoped change in one repo), `repo-scout` (inspection-only cross-repo search), `reviewer` (independent review). In `.claude/agents/`, `.codex/agents/*.toml`, `.opencode/agents/` or `.grok/agents/` |
 | Skills | per agent | `ticket` (tracker to merge request), `mr-babysit` (drive a PR/MR to green), `explain-the-number` (checklist before stating a figure), `worktree-cleanup`. In `.claude/skills/`, `.agents/skills/` (Codex), `.opencode/skills/` or `.grok/skills/` |
 | `agent-docs/` | all agents | `commit-msg` hook, `mr-status.sh` (GitHub or GitLab), `worktree-audit.sh`, and the config the scripts read |
 | each repo you list | all agents | The hook, symlinked, and `branch.autoSetupMerge=false` so a new branch never tracks `origin/main` by accident |
@@ -93,7 +96,7 @@ AGENT_TARGETS="claude,codex,opencode,grok"   # in workflow.env; any subset, defa
 | `AGENTS.md` rules | ✅ via `CLAUDE.md` | ✅ native | ✅ native | ✅ native |
 | Skills | ✅ `.claude/skills` | ✅ `.agents/skills` | ✅ `.opencode/skills` | ✅ `.grok/skills` |
 | Subagents | ✅ `.claude/agents` | ✅ `.codex/agents/*.toml` (trusted project only) | ✅ `.opencode/agents` | ✅ `.grok/agents` |
-| Read-only scout/reviewer | ✅ tool list | ⚠️ instruction only: Codex cannot restrict a custom agent | ✅ `edit: deny` | ⚠️ tool list kept, mapping unverified |
+| Scout/reviewer without edit tools | ✅ no Edit/Write in `tools:`. Bash can still write | ⚠️ instruction only: Codex cannot restrict a custom agent | ✅ `edit: deny`. Bash can still write | ⚠️ `tools:` list kept (with Bash), mapping unverified |
 | Per-agent model | ✅ | ➖ inherits parent | ➖ inherits parent | ➖ inherits parent |
 | Memory seeds | ✅ native memory folder | ⚠️ `agent-docs/memory/` + pointer in `AGENTS.md` | ⚠️ same | ⚠️ same |
 | Commit-msg hook | ✅ | ✅ | ✅ | ✅ |
@@ -148,6 +151,10 @@ It is **not** a sandbox, an agent framework or a CI replacement, and it does not
 - Never overwrites a file that differs: you get `<file>.new`.
 - `--user-settings` is opt-in, backs up `settings.json` with a timestamp, and does nothing if already applied.
 - An existing `commit-msg` hook is kept and chained, not replaced. Hooks tracked by git are left alone.
+- If `core.hooksPath` comes from your **global or system** git config and points outside the repo, the hook is not installed (that directory is shared by every repo on the machine). Set a repo-local `core.hooksPath`, or call `agent-docs/hooks/commit-msg` from your own hook.
+- The scripts refuse a `workflow.env` that is more than plain `KEY="value"` lines (no `$(...)`, backticks, `;` or multi-line values).
+- The `commit-msg` hook skips its format check only for subjects git generates: `Merge branch|pull request|remote-tracking branch|tag|commit|changes ...`, `Revert "..."`, `fixup!`, `squash!`, `amend!`, and the deliberate escape hatch `wip: ...`. The Co-Authored-By rule still applies to them. Unicode letters are fine in the subject (`feat(GH-1): éclair`).
+- **Moved the workspace?** The hook symlinks in your repos still point at the old location. `bin/doctor.sh` reports them as dangling; rerun `agent-docs/hooks/install-hooks.sh` from the new location to relink.
 - No tokens: scripts use the login of `gh` or `glab`. Do not put secrets in `workflow.env`.
 - **`workflow.env` is sourced as bash, which is code execution.** Only use one you wrote or read. See [SECURITY.md](SECURITY.md).
 - The templates are instructions to an AI. Read `templates/` and `memory-seeds/` before you install them.
@@ -192,4 +199,4 @@ Ideas and objections are welcome in issues. See [CONTRIBUTING.md](CONTRIBUTING.m
 
 [MIT](LICENSE) © 2026 Davide Bert
 
-The name is a nod to a certain TV franchise. This is an independent project, not affiliated with or endorsed by Paramount or anyone at Starfleet, and it uses no franchise logos or insignia. The logo is original.
+Star Trek is a trademark of CBS Studios Inc. This project is unaffiliated.

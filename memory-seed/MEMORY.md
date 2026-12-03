@@ -1,0 +1,11 @@
+- [Minimal comments](feedback_minimal_comments.md) — Write far fewer code comments; only when the WHY is not obvious, never ticket references
+- [No co-author trailer](feedback_no_coauthor_trailer.md) — Never add a Co-Authored-By trailer to commits or PR/MR descriptions
+- [Commit/MR title format](feedback_commit_mr_title_format.md) — Every commit subject and MR/PR title is type(KEY-n): lowercase subject, type matching the branch prefix
+- [Branch --no-track](feedback_branch_no_track.md) — Create ticket branches with --no-track from origin/<default>; also enforced by branch.autoSetupMerge=false
+- [Ask before worktree](feedback_ask_before_worktree.md) — Never create a new git worktree without asking; audit existing ones first
+- [Progress snapshots](feedback_progress_snapshots.md) — On large tasks keep one state file in memory (done / missing / resume commands), updated at each milestone, archived after merge
+- [Parallel execution](feedback_parallel_execution.md) — Standing approval to work in parallel: batched independent calls, background long jobs, one search agent per repo
+- [Real-surface testing](feedback_real_surface_testing.md) — Verify behaviour on the running system while developing; run the full unit suite once at the end
+- [Mechanical parity oracle](feedback_mechanical_parity_oracle.md) — When replacing code with data or a rewrite, derive the old-behaviour oracle mechanically from git, never from your own reading
+- [Plain international English](feedback_plain_international_english.md) — Plain international English in docs and replies; readers are non-native
+- [Destructive commands](feedback_destructive_commands.md) — Before any command that can drop or recreate data, print exactly what it will touch

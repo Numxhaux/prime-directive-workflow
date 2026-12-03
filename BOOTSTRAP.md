@@ -1,0 +1,77 @@
+# BOOTSTRAP — instructions for the agent
+
+You were asked to set up this workflow kit in a workspace. Follow the steps in order. Copy them into your todo list first. A skipped step stays in the list as `skip: <reason>`.
+
+`KIT` = the folder that holds this file. `WS` = the workspace root (the folder that holds the repos; usually the current directory).
+
+## 1. Look before asking
+
+Run these in one batch:
+
+- `ls -la WS` and, for every child folder, `git -C <dir> rev-parse --show-toplevel` to find the repos.
+- For each repo: `git -C <repo> remote -v`, `git -C <repo> symbolic-ref refs/remotes/origin/HEAD`, `git -C <repo> branch -r | head -20`, and the last 30 subjects of `git log --format=%s`.
+- Existing agent files: `WS/AGENTS.md`, `WS/CLAUDE.md`, `WS/.claude/`, each repo's `AGENTS.md` / `CLAUDE.md`.
+- The tools on PATH: `git`, `jq`, `glab`, `gh`.
+
+From this, derive as much of `workflow.env` as you can:
+
+| Variable | How to derive it |
+|---|---|
+| `FORGE`, `FORGE_HOST`, `REPOS` forge projects | Remote URLs |
+| `DEFAULT_BRANCH` | The branch most recent feature branches were cut from. `origin/HEAD` can be stale; check which branch merge commits land on |
+| `TICKET_KEY` | The `ABC-123` pattern in branch names and commit subjects |
+| `COMMIT_TYPES` | The types used in commit subjects (`feat`, `fix`, ...) |
+| `CHANGE_REQUEST` | `MR` for GitLab, `PR` for GitHub |
+
+## 2. Ask only what you could not derive
+
+Use one question round (at most four questions). Typical gaps:
+
+- The issue tracker and how you can read it (a CLI, an MCP server, or "the user pastes it").
+- How behaviour is verified for real (`VERIFY_SURFACE`): a local API, an MCP server, a browser, a staging URL.
+- Which areas the reviewer must look at hardest (`REVIEW_FOCUS`): pricing, auth, migrations, ...
+- Whether to change the user-level settings (`--user-settings`).
+
+## 3. Write the config
+
+`cp KIT/workflow.env.example KIT/workflow.env` and fill it in. Keep the comments. Never put a token or password in it; the scripts use the CLI's own login.
+
+## 4. Install
+
+```bash
+KIT/bin/install.sh            # dry run, read the plan
+KIT/bin/install.sh --apply    # add --user-settings only if the user said yes
+```
+
+Show the user the dry-run plan before `--apply` if anything would be written as `.new` (an existing file differs).
+
+## 5. Fill the AGENT:FILL blocks
+
+The installed `WS/AGENTS.md` holds blocks like `<!-- AGENT:FILL repo-map ... -->`. Replace each block with real content, built from what you read (README, manifest files such as `package.json`, `*.csproj`, `pyproject.toml`, CI files, docker-compose, API clients that call other repos):
+
+- **repo-map**: one row per repo: path, role in one line, stack, how to run it, how to test it.
+- **where-to-edit**: one row per kind of change: the primary repo and what else to check. Find the contracts by following calls between repos (HTTP clients, shared DTOs, generated types, fixtures).
+- **domain-docs**: link the knowledge base or glossary if one exists. Otherwise delete the block.
+- **verify-recipes**: the concrete commands that start the system locally and check one behaviour end to end.
+
+Keep each block short. Write `unknown` rather than guess, and tell the user which cells are unknown.
+
+If `.new` files were written, merge them: keep everything the user wrote in the old file, add what is missing from the new one, then delete the `.new` file.
+
+## 6. Check
+
+Run `KIT/bin/doctor.sh`. It must end with `OK`. Then test the hook in one repo without committing:
+
+```bash
+printf 'bad subject.\n' > ~/.cache/msg && <repo>/.git/hooks/commit-msg ~/.cache/msg   # must fail
+```
+
+## 7. Report
+
+Tell the user: what was installed where, which values you derived and from what, what you asked, which cells are `unknown`, and the `.new` files you merged. Suggest the first real use: "start the next chat with a ticket code".
+
+## Rules for this procedure
+
+- Never overwrite a file the user wrote without showing the diff first.
+- Never commit in the user's repos. The hooks and git config are the only changes inside repos.
+- Never push this kit anywhere unless the user asks.

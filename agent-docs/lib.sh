@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Shared helpers for the workflow scripts. Source it, then call wf_load <dir holding workflow.env>.
+
+# [EXT] git — version control — https://git-scm.com · ⚠️ verify before production
+# [EXT] jq — JSON processing for forge API output — https://jqlang.github.io/jq/ · ⚠️ verify before production
+
+wf_load() {
+  local cfg="$1/workflow.env"
+  if [[ ! -f "$cfg" ]]; then
+    echo "workflow: missing $cfg (copy workflow.env.example and edit it)" >&2
+    exit 2
+  fi
+  # shellcheck source=/dev/null
+  source "$cfg"
+  wf_validate
+}
+
+# Config values end up in regexes, git refs and API paths; reject anything that could
+# change the meaning of those (injection into a regex, a ref name or a URL path).
+wf_validate() {
+  local bad=0
+  [[ "${TICKET_KEY:-}" =~ ^[A-Z][A-Z0-9]*$ ]]            || { echo "workflow: TICKET_KEY must be uppercase letters/digits" >&2; bad=1; }
+  [[ "${DEFAULT_BRANCH:-}" =~ ^[A-Za-z0-9._/-]+$ ]]      || { echo "workflow: DEFAULT_BRANCH has unexpected characters" >&2; bad=1; }
+  [[ "${COMMIT_TYPES:-}" =~ ^[a-z]+(\|[a-z]+)*$ ]]       || { echo "workflow: COMMIT_TYPES must look like feat|fix|docs" >&2; bad=1; }
+  [[ "${FORGE:-}" == gitlab || "${FORGE:-}" == github ]] || { echo "workflow: FORGE must be gitlab or github" >&2; bad=1; }
+  [[ "${FORGE_HOST:-}" =~ ^[A-Za-z0-9.-]+(:[0-9]+)?$ ]]  || { echo "workflow: FORGE_HOST must be a bare host name" >&2; bad=1; }
+  [[ -d "${WORKSPACE_ROOT:-/nonexistent}" ]]             || { echo "workflow: WORKSPACE_ROOT does not exist: ${WORKSPACE_ROOT:-}" >&2; bad=1; }
+  local entry path alias proj
+  for entry in "${REPOS[@]}"; do
+    IFS='|' read -r path alias proj <<<"$entry"
+    [[ -n "$path" && "$path" != /* && "$path" != *..* ]] || { echo "workflow: REPOS path must be relative to WORKSPACE_ROOT: $entry" >&2; bad=1; }
+    [[ "$alias" =~ ^[a-z0-9-]+$ ]]                       || { echo "workflow: REPOS alias must be lowercase: $entry" >&2; bad=1; }
+    [[ "$proj" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+$ && "$proj" != *..* ]] ||{ echo "workflow: REPOS project must be group/name: $entry" >&2; bad=1; }
+  done
+  (( bad == 0 )) || exit 2
+}
+
+# Prints "path<TAB>alias<TAB>project" per repo.
+wf_repos() {
+  local entry path alias proj
+  for entry in "${REPOS[@]}"; do
+    IFS='|' read -r path alias proj <<<"$entry"
+    printf '%s\t%s\t%s\n' "$path" "$alias" "$proj"
+  done
+}

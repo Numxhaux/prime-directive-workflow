@@ -209,7 +209,7 @@ tests/          e2e.sh  agents-load.sh (needs the agent CLIs)
 - `uninstall.sh` that can also restore `settings.json` from the backup
 - More hooks: branch name check, protected-branch push guard
 
-Ideas and objections are welcome in issues. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas and objections are welcome in issues. Small starter tasks carry the [good first issue](https://github.com/dcbert/prime-directive-workflow/labels/good%20first%20issue) label, bigger ones [help wanted](https://github.com/dcbert/prime-directive-workflow/labels/help%20wanted). See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Boldly going to production is fine. Doing it without a ticket, a branch and a review is not.
 

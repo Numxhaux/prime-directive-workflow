@@ -137,7 +137,7 @@ fi
 
 leftovers=()
 for base in "$ws/AGENTS.md.new" "$ws/CLAUDE.md.new"; do [[ -e "$base" ]] && leftovers+=("$base"); done
-for d in "$docs" "$ws/.claude" "$ws/.codex" "$ws/.agents" "$ws/.opencode" "$ws/.grok" "$(wf_memory_dir "$ws")"; do
+for d in "$docs" "$ws/.claude" "$ws/.codex" "$ws/.agents" "$ws/.opencode" "$ws/.grok" "$ws/.hermes" "$(wf_memory_dir "$ws")"; do
   [[ -d "$d" ]] || continue
   while IFS= read -r -d '' f; do leftovers+=("$f"); done < <(find "$d" -name '*.new' -print0 | sort -z)
 done

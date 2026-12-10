@@ -354,6 +354,12 @@ check "hermes uninstall exits 0" test "$rc" -eq 0
 check "hermes uninstall removed .hermes" bash -c "! test -e '$hw/.hermes'"
 check "hermes uninstall removed agent-docs" bash -c "! test -e '$hw/agent-docs'"
 check "hermes uninstall keeps the filled AGENTS.md" test -f "$hw/AGENTS.md"
+new_ws "$tmp/ws-hnew" "hermes"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+echo "tuned" >>"$tmp/ws-hnew/.hermes/skills/ticket/SKILL.md"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+out="$("$kit/bin/uninstall.sh" 2>&1)"
+check "uninstall lists a leftover .new file under .hermes" contains "$tmp/ws-hnew/.hermes/skills/ticket/SKILL.md.new" "$out"
 new_ws "$hw" "hermes"
 "$kit/bin/install.sh" --apply >/dev/null 2>&1
 echo "tuned" >>"$hw/.hermes/skills/ticket/SKILL.md"
@@ -514,6 +520,24 @@ for f in "$src/workflow.env.example" "$src"/examples/workflow.env.*; do
 done
 check "a key defined earlier can be used in double quotes" bash -c "printf 'WORKSPACE_NAME=\"Acme\"\nTRACKER_NAME=\"\${WORKSPACE_NAME} board\"\n' >'$tmp/ref.env' && source '$src/lib/lib.sh' && wf_parse_env '$tmp/ref.env' && test \"\$TRACKER_NAME\" = 'Acme board'"
 check "REPOS may span lines and carry comments" bash -c "printf 'REPOS=(\n  \"a|a|g/a\" # first\n  \"b|b|g/b\"\n)\n' >'$tmp/arr.env' && source '$src/lib/lib.sh' && wf_parse_env '$tmp/arr.env' && test \${#REPOS[@]} -eq 2 && test \"\${REPOS[1]}\" = 'b|b|g/b'"
+
+echo "Missing keys in workflow.env"
+for k in WORKSPACE_ROOT DEFAULT_BRANCH TICKET_KEY COMMIT_TYPES FORGE FORGE_HOST WORKSPACE_NAME TRACKER_NAME TRACKER_HOWTO CHANGE_REQUEST VERIFY_SURFACE REVIEW_FOCUS CONTRACT_IDENTIFIERS CACHE_DIR; do
+  grep -v "^$k=" "$tmp/env.good" >"$kit/workflow.env"
+  out="$("$kit/bin/render.sh" 2>&1)"; rc=$?
+  check "missing $k exits 2" test "$rc" -eq 2
+  check "missing $k is named, with an example line" contains "missing 1 required key(s): $k" "$out"
+  check "missing $k does not surface as an unbound variable" lacks "unbound variable" "$out"
+done
+grep -v -E "^(COMMIT_TYPES|TICKET_KEY)=" "$tmp/env.good" >"$kit/workflow.env"
+out="$("$kit/bin/doctor.sh" 2>&1)"
+check "doctor names every missing key at once" contains "missing 2 required key(s): TICKET_KEY COMMIT_TYPES" "$out"
+check "the message shows a ready-to-paste line" contains 'COMMIT_TYPES="feat|fix|refactor|test|docs|chore|ci"' "$out"
+sed '/^REPOS=(/,/^)/d' "$tmp/env.good" >"$kit/workflow.env"
+out="$("$kit/bin/render.sh" 2>&1)"; rc=$?
+check "an empty REPOS list is refused" test "$rc" -eq 2
+check "an empty REPOS list is explained" contains "REPOS is empty in workflow.env" "$out"
+cp "$tmp/env.good" "$kit/workflow.env"
 
 echo "Uninstall: autoSetupMerge and leftovers"
 new_ws "$tmp/ws-asm" "claude"

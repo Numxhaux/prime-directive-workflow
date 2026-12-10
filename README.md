@@ -1,22 +1,35 @@
 <p align="center">
-  <img src="assets/logo-512.png" alt="prime-directive-workflow logo: a navy shield with a glowing terminal chevron and a star" width="160">
+  <img src="assets/logo-512.png" alt="prime-directive-workflow logo: a navy shield with a glowing terminal chevron and a star" width="120">
 </p>
 
 <h1 align="center">prime-directive-workflow</h1>
 
 <p align="center"><strong>Your coding agent's prime directive.</strong></p>
 
-<p align="center">AGENTS.md, subagents, skills and a commit hook for Claude Code, Codex, opencode, Grok Build and Hermes Agent, in multi-repo workspaces.</p>
+<p align="center">A rule you have typed to your agent three times should be a hook, not a prompt.<br>This kit turns yours into files, hooks and scripts for Claude Code, Codex, opencode, Grok Build and Hermes Agent, in multi-repo workspaces.</p>
 
 <p align="center">
   <a href="https://github.com/dcbert/prime-directive-workflow/actions/workflows/ci.yml"><img src="https://github.com/dcbert/prime-directive-workflow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/dcbert/prime-directive-workflow/releases/latest"><img src="https://img.shields.io/github/v/release/dcbert/prime-directive-workflow" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
 </p>
 
-> **Your coding agent forgets the rules by Tuesday.** This kit turns them into files, hooks and scripts that stick. Drop it into a multi-repo workspace and the agent opens one branch per ticket, writes commits the hook accepts, checks against the real system, hands review to an independent subagent, and remembers what you taught it. Boldly going to production is fine. Doing it without a ticket, a branch and a review is not.
+<p align="center">
+  <img src="assets/demo.gif" alt="Terminal recording: a dry-run install, then the commit message 'Add thing.' is rejected by the commit-msg hook and 'feat(GH-12): add thing' is accepted" width="800">
+</p>
 
-Works with **Claude Code, OpenAI Codex CLI, opencode, Grok Build and Hermes Agent**. Pick any mix with one setting; each agent gets the same rules, skills and subagents in its own native format. Details in [Agent support](#agent-support).
+```bash
+git clone https://github.com/dcbert/prime-directive-workflow && cd prime-directive-workflow
+cp workflow.env.example workflow.env && $EDITOR workflow.env   # name, workspace path, repos, AGENT_TARGETS
+bin/install.sh                                                  # dry run: shows what would change. Add --apply to write
+```
+
+Or open your agent in the folder that holds your repos and say: *Read `<path to prime-directive-workflow>/docs/BOOTSTRAP.md` and set up this workspace.* More in [Quick start](#quick-start).
+
+> **Status: v0.4, opinionated, work in progress.** It is my way of working with an agent, extracted and made configurable. CI runs on Ubuntu; macOS is untested and Windows works only through WSL, untested. Hermes Agent support is checked with its offline commands, not with a model run. Ideas and objections are welcome in [issues](https://github.com/dcbert/prime-directive-workflow/issues).
+
+**Your coding agent forgets the rules by Tuesday.** This kit turns them into files, hooks and scripts that stick. Drop it into a multi-repo workspace and the agent opens one branch per ticket, writes commits the hook accepts, checks against the real system, hands review to an independent subagent, and remembers what you taught it.
+
+Pick any mix of agents with one setting; each gets the same rules, skills and subagents in its own native format. Details in [Agent support](#agent-support).
 
 ## Why
 
@@ -142,7 +155,8 @@ Everything specific to your project lives in `workflow.env`, plus a few sections
 |---|---|---|
 | A single `AGENTS.md` / `CLAUDE.md` | One file of prose the agent may or may not follow | Adds a hook that rejects bad commits, scripts, subagents, skills and seeded memory, plus an installer and a doctor |
 | `.cursorrules` and editor rules | Per-editor rules, usually per repo | Workspace-wide, many repos, one config; not tied to an editor |
-| Hand-rolled `.claude/` / `.codex/` / `.opencode/` folders | Works for one agent, until you set up the next workspace or switch agents | One set of templates rendered for four agents, one `workflow.env`, dry-run install, `doctor`, `uninstall`, tests in CI |
+| Hand-rolled `.claude/` / `.codex/` / `.opencode/` / `.grok/` / `.hermes/` folders | Works for one agent, until you set up the next workspace or switch agents | One set of templates rendered for five agents, one `workflow.env`, dry-run install, `doctor`, `uninstall`, tests in CI |
+| Rule-sync tools ([ruler](https://github.com/intellectronica/ruler), [rulesync](https://github.com/dyoshikawa/rulesync), [ai-rulez](https://github.com/Goldziher/ai-rulez)) | Keep one set of rule files in step across many agents' formats | Complementary: they sync documents, this adds enforcement (commit hook, scripts, doctor) and multi-repo wiring. If you only need rule sync, use them |
 | General skill libraries | Broad engineering skills | Complementary. This is workspace wiring (branches, tickets, MRs, review), not a skill collection. Install those from their own source |
 
 It is **not** a sandbox, an agent framework or a CI replacement, and it does not ship third-party skills.
@@ -173,7 +187,7 @@ It is **not** a sandbox, an agent framework or a CI replacement, and it does not
 ## Layout
 
 ```
-assets/         logo.png  logo-512.png  social-preview.png (1280x640, for Settings -> Social preview)
+assets/         logo.png  logo-512.png  demo.gif  social-preview.png (1280x640, for Settings -> Social preview)
 bin/            install.sh  doctor.sh  render.sh  uninstall.sh
 lib/            lib.sh            shared helpers and config validation
 hooks/          commit-msg  install-hooks.sh
@@ -195,7 +209,9 @@ tests/          e2e.sh  agents-load.sh (needs the agent CLIs)
 - `uninstall.sh` that can also restore `settings.json` from the backup
 - More hooks: branch name check, protected-branch push guard
 
-Ideas and objections are welcome in issues. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas and objections are welcome in issues. Small starter tasks carry the [good first issue](https://github.com/dcbert/prime-directive-workflow/labels/good%20first%20issue) label, bigger ones [help wanted](https://github.com/dcbert/prime-directive-workflow/labels/help%20wanted). See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Boldly going to production is fine. Doing it without a ticket, a branch and a review is not.
 
 ## License
 

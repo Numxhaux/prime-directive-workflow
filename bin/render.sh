@@ -25,6 +25,10 @@ if [[ -n "$targets_override" ]]; then
   wf_validate_targets || exit 2
 fi
 
+# Keys that only the templates need: name the missing ones instead of failing on an unbound variable.
+wf_require_keys set WORKSPACE_NAME TRACKER_NAME TRACKER_HOWTO CHANGE_REQUEST VERIFY_SURFACE REVIEW_FOCUS CONTRACT_IDENTIFIERS CACHE_DIR || exit 2
+(( ${#REPOS[@]} )) || { echo "workflow: REPOS is empty in workflow.env: list at least one repo, for example:" >&2; echo "    $(_wf_key_example REPOS)" >&2; exit 2; }
+
 # Bash 5.2 treats '&' in a replacement string as the matched text; values may contain '&'.
 shopt -u patsub_replacement 2>/dev/null || true
 

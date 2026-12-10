@@ -10,7 +10,7 @@
 
 **Variables available in templates:** `WORKSPACE_NAME WORKSPACE_ROOT DEFAULT_BRANCH TICKET_KEY COMMIT_TYPES TRACKER_NAME TRACKER_HOWTO FORGE FORGE_HOST CHANGE_REQUEST VERIFY_SURFACE REVIEW_FOCUS CONTRACT_IDENTIFIERS CACHE_DIR REPO_PATHS REPO_ALIASES MEMORY_NOTE` (`MEMORY_NOTE` is empty for a Claude-only setup and points at `agent-docs/memory/` otherwise). Adding a new one means adding it to `workflow.env.example` and to the `vars` list in `bin/render.sh`.
 
-**Choose agents:** set `AGENT_TARGETS` in `workflow.env` (`claude`, `codex`, `opencode`, `grok`, comma-separated, no spaces), then `bin/install.sh --apply`. To drop a target, run `bin/uninstall.sh --apply` first, or after switching: uninstall always looks at every target, and removes only files that still match what the kit generates. What each agent gets, and where, is in [agents.md](agents.md).
+**Choose agents:** set `AGENT_TARGETS` in `workflow.env` (`claude`, `codex`, `opencode`, `grok`, `hermes`, comma-separated, no spaces), then `bin/install.sh --apply`. To drop a target, run `bin/uninstall.sh --apply` first, or after switching: uninstall always looks at every target, and removes only files that still match what the kit generates. What each agent gets, and where, is in [agents.md](agents.md).
 
 **Change how a target is generated:** the conversions live in the `case "$t"` block of `bin/render.sh`. Add a check to `tests/e2e.sh` for the file shape and to `tests/agents-load.sh` for what the CLI discovers.
 

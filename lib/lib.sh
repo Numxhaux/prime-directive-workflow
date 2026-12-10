@@ -198,10 +198,51 @@ wf_has_target() {
   [[ ",$AGENT_TARGETS," == *",$1,"* ]]
 }
 
+# Example line for a key, used in the "missing key" message. Keep in step with workflow.env.example.
+# shellcheck disable=SC2016  # the $HOME in two examples is literal text
+_wf_key_example() {
+  case "$1" in
+    WORKSPACE_NAME)       printf '%s' 'WORKSPACE_NAME="My Product"' ;;
+    WORKSPACE_ROOT)       printf '%s' 'WORKSPACE_ROOT="$HOME/development/my-product"' ;;
+    DEFAULT_BRANCH)       printf '%s' 'DEFAULT_BRANCH="main"' ;;
+    TICKET_KEY)           printf '%s' 'TICKET_KEY="GH"' ;;
+    COMMIT_TYPES)         printf '%s' 'COMMIT_TYPES="feat|fix|refactor|test|docs|chore|ci"' ;;
+    TRACKER_NAME)         printf '%s' 'TRACKER_NAME="GitHub Issues"' ;;
+    TRACKER_HOWTO)        printf '%s' 'TRACKER_HOWTO="gh issue view <n> --repo <owner/name>"' ;;
+    FORGE)                printf '%s' 'FORGE="github"' ;;
+    FORGE_HOST)           printf '%s' 'FORGE_HOST="github.com"' ;;
+    CHANGE_REQUEST)       printf '%s' 'CHANGE_REQUEST="PR"' ;;
+    VERIFY_SURFACE)       printf '%s' 'VERIFY_SURFACE="the local API and a browser on the web app"' ;;
+    REVIEW_FOCUS)         printf '%s' 'REVIEW_FOCUS="authorization and data migrations"' ;;
+    CONTRACT_IDENTIFIERS) printf '%s' 'CONTRACT_IDENTIFIERS="endpoint path, DTO field, enum value"' ;;
+    CACHE_DIR)            printf '%s' 'CACHE_DIR="$HOME/.cache"' ;;
+    REPOS)                printf '%s' 'REPOS=( "backend|backend|my-org/backend" )' ;;
+    *)                    printf '%s' "$1=\"...\"" ;;
+  esac
+}
+
+# wf_require_keys <check> <KEY>...: <check> is "nonempty" (a key must be set and not empty) or "set"
+# (set is enough). Prints one message that names every missing key, with an example line for each,
+# and fails. Without it a missing key shows up later as a format error or "unbound variable".
+wf_require_keys() {
+  local mode="$1" k missing=()
+  shift
+  for k in "$@"; do
+    if [[ "$mode" == nonempty ]]; then [[ -n "${!k:-}" ]] || missing+=("$k")
+    else [[ -v $k ]] || missing+=("$k"); fi
+  done
+  (( ${#missing[@]} )) || return 0
+  echo "workflow: workflow.env is missing ${#missing[@]} required key(s): ${missing[*]}" >&2
+  echo "  Add each one as a line in workflow.env (the full list is in workflow.env.example), for example:" >&2
+  for k in "${missing[@]}"; do echo "    $(_wf_key_example "$k")" >&2; done
+  return 1
+}
+
 # Config values end up in regexes, git refs and API paths; reject anything that could
 # change the meaning of those (injection into a regex, a ref name or a URL path).
 wf_validate() {
   local bad=0
+  wf_require_keys nonempty TICKET_KEY DEFAULT_BRANCH COMMIT_TYPES FORGE FORGE_HOST WORKSPACE_ROOT || exit 2
   [[ "${TICKET_KEY:-}" =~ ^[A-Z][A-Z0-9]*$ ]]            || { echo "workflow: TICKET_KEY must be uppercase letters/digits" >&2; bad=1; }
   [[ "${DEFAULT_BRANCH:-}" =~ ^[A-Za-z0-9._/-]+$ ]]      || { echo "workflow: DEFAULT_BRANCH has unexpected characters" >&2; bad=1; }
   [[ "${COMMIT_TYPES:-}" =~ ^[a-z]+(\|[a-z]+)*$ ]]       || { echo "workflow: COMMIT_TYPES must look like feat|fix|docs" >&2; bad=1; }

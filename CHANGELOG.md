@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-10
+
 ### Added
 - **New agent target `hermes` (Hermes Agent by Nous Research).** `AGENT_TARGETS` accepts `claude`, `codex`, `opencode`, `grok` and `hermes`. The target installs the shared `AGENTS.md` (not duplicated) and the four skills into `.hermes/skills/`. Hermes has no per-agent definition files (subagents are its `delegate_task` tool), so `implementer`, `repo-scout` and `reviewer` are rendered as skills that tell the main agent how to call `delegate_task` and carry the role brief to pass as `context`. `install.sh` prints the one `skills.external_dirs` line (or `hermes skills trust`) the user adds; the kit never edits `~/.hermes`, and `--user-settings` stays Claude-only. `doctor.sh` checks the Hermes CLI and the skills folder (warnings only) and explains when Hermes would refuse `AGENTS.md`. `uninstall.sh` removes the Hermes files like any other target. A claude-only render is unchanged. Hermes refuses an `AGENTS.md` that still has an `AGENT:FILL` comment with a word such as `system` in it (its prompt-injection scan), so the blocks must be filled before the first Hermes session. Documented in `docs/agents.md`, including the limits: no per-role tool restriction or model, children share the working directory, Hermes keeps its own memory in `~/.hermes/memories/`. Checked against Hermes Agent v0.23.6 with its offline commands (`hermes skills list`, `hermes prompt-size`, `hermes skills trust`), not with a model run.
 - `tests/agents-load.sh` runs the Hermes checks; CI installs Hermes at a pinned commit after checking the installer's sha256.
@@ -98,7 +100,8 @@ First release.
 - Layout reorganised into `bin/`, `lib/`, `hooks/`, `scripts/`, `templates/`, `memory-seeds/`, `examples/`, `docs/`, `tests/`. Installed workspaces mirror it under `agent-docs/` (`lib/`, `hooks/`, `scripts/`). A workspace set up with a pre-release layout (`agent-docs/lib.sh`, `agent-docs/git-hooks/`) needs one `bin/install.sh --apply` plus a look at the old files; nothing is deleted for you.
 - `workflow.env.example` defaults to GitHub and `PR`; the GitLab version lives in `examples/workflow.env.gitlab`.
 
-[Unreleased]: https://github.com/dcbert/prime-directive-workflow/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/dcbert/prime-directive-workflow/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.4.0
 [0.3.1]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.3.1
 [0.3.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.3.0
 [0.2.0]: https://github.com/dcbert/prime-directive-workflow/releases/tag/v0.2.0

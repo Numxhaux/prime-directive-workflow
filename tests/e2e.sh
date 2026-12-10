@@ -354,6 +354,12 @@ check "hermes uninstall exits 0" test "$rc" -eq 0
 check "hermes uninstall removed .hermes" bash -c "! test -e '$hw/.hermes'"
 check "hermes uninstall removed agent-docs" bash -c "! test -e '$hw/agent-docs'"
 check "hermes uninstall keeps the filled AGENTS.md" test -f "$hw/AGENTS.md"
+new_ws "$tmp/ws-hnew" "hermes"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+echo "tuned" >>"$tmp/ws-hnew/.hermes/skills/ticket/SKILL.md"
+"$kit/bin/install.sh" --apply >/dev/null 2>&1
+out="$("$kit/bin/uninstall.sh" 2>&1)"
+check "uninstall lists a leftover .new file under .hermes" contains "$tmp/ws-hnew/.hermes/skills/ticket/SKILL.md.new" "$out"
 new_ws "$hw" "hermes"
 "$kit/bin/install.sh" --apply >/dev/null 2>&1
 echo "tuned" >>"$hw/.hermes/skills/ticket/SKILL.md"
